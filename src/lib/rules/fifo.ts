@@ -16,30 +16,37 @@
  *   pediría afectar al siguiente buy, caso raro).
  *
  * Fuera de alcance v1 (solo aviso, sin ajuste automático):
- * - **Regla anti-elusión 2m/1a** (art. 33.5.f LIRPF): pérdida + recompra en
- *   ventana corta → la pérdida se difiere. Detectamos el patrón y flagueamos
- *   la fila para revisión del usuario, pero NO posponemos el importe.
+ * - **Regla anti-elusión 2m/1a** (art. 33.5.f y g LIRPF): pérdida habiendo
+ *   adquirido valores homogéneos en la ventana anterior o posterior → la
+ *   pérdida se difiere. Detectamos el patrón (ver `detectAntiElusion`) y
+ *   flagueamos la fila para revisión del usuario, pero NO posponemos el importe.
  * - **Acciones corporativas** (splits, spinoffs, fusiones): cambian qty y base
  *   de coste. Fuera de alcance v1; el motor avisa al usuario si detecta ROC
  *   (muchas CAs vienen acompañadas de ajustes ROC).
  *
- * Datos faltantes (`hasIncompleteBasis`): si una venta consume más acciones
- * de las registradas en los extractos cargados, usamos 0 como coste faltante y
- * flagueamos la fila. El usuario debería cargar extractos anteriores o entrar
- * cost basis manualmente.
+ * Datos faltantes:
+ * - `hasIncompleteBasis`: si una venta consume más acciones de las registradas
+ *   en los extractos cargados, usamos 0 como coste faltante y flagueamos la
+ *   fila. El usuario debería cargar extractos anteriores o entrar cost basis
+ *   manualmente.
+ * - `hasMissingFx`: si la venta o alguna de sus compras no tiene tipo de cambio
+ *   a euros, el resultado no se puede calcular. La fila se emite marcada y se
+ *   EXCLUYE de los totales — usar el `eur = 0` del importe sin tipo convertiría
+ *   una ganancia real en una pérdida ficticia (o inflaría la ganancia).
  */
 
-import type {
-  DividendEvent,
-  Instrument,
-  IsoDate,
-  ParserWarning,
-  StatementDocument,
-  TradeEvent,
+import {
+  type DividendEvent,
+  type Instrument,
+  isFxMissing,
+  type IsoDate,
+  type ParserWarning,
+  type StatementDocument,
+  type TradeEvent,
 } from '../parser/types'
 import type { IrpfGainLossRow, IrpfGainLossSummary } from './types'
 
-export const FIFO_ENGINE_VERSION = 'FIFO_v0.1.0'
+export const FIFO_ENGINE_VERSION = 'FIFO_v0.2.0'
 
 /** Lote abierto en la cola FIFO de un ISIN. */
 interface Lot {
@@ -47,6 +54,8 @@ interface Lot {
   quantityRemaining: number
   /** Coste prorrateado por acción, en EUR. Puede reducirse por ROC posterior. */
   costPerUnitEur: number
+  /** La compra no pudo convertirse a euros: `costPerUnitEur` no es fiable. */
+  fxMissing: boolean
 }
 
 /** Evento ordenable: trades y ROC dividends. */
@@ -57,46 +66,80 @@ type FifoEvent =
 interface InstrumentSlot {
   instrument: Instrument
   lots: Lot[]
-  buyDates: IsoDate[] // para detectar anti-elusión sin recorrer lots
 }
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+/** Ignora imprecisiones sub-céntimo y de coma flotante en cantidades. */
+const ROUNDING_GUARD = 1e-6
 
 function instrumentKey(inst: Instrument): string {
   return inst.isin ?? `SYM:${inst.symbol}`
 }
 
-/** Cota para el aviso anti-elusión (ISO "YYYY-MM-DD"). */
+function tradeFxMissing(t: TradeEvent): boolean {
+  return isFxMissing(t.gross) || isFxMissing(t.commission)
+}
+
+/** Desplaza una fecha ISO válida `months` meses (admite negativos). */
 function addMonths(date: IsoDate, months: number): IsoDate {
   const [y, m, d] = date.split('-').map((s) => Number.parseInt(s, 10))
   const dt = new Date(Date.UTC(y, m - 1 + months, d))
   return dt.toISOString().slice(0, 10)
 }
 
-function addYears(date: IsoDate, years: number): IsoDate {
-  const [y, m, d] = date.split('-').map((s) => Number.parseInt(s, 10))
-  const dt = new Date(Date.UTC(y + years, m - 1, d))
-  return dt.toISOString().slice(0, 10)
+type AntiElusionReason = 'held-from-window' | 'rebought-after'
+
+interface AntiElusionResult {
+  /** Meses de la ventana aplicada a cada lado de la venta (2 o 12). */
+  windowMonths: number
+  reasons: AntiElusionReason[]
 }
 
 /**
- * Dispara el flag anti-elusión si hay una compra del mismo ISIN en la ventana
- * {anterior, posterior}. Ventana: 2 meses si ISIN español (ES), 1 año si
- * cualquier otro. Criterio conservador: avisamos, no diferimos.
+ * Detecta el supuesto de la regla anti-elusión para una venta con pérdida.
+ *
+ * La norma difiere la pérdida cuando se han adquirido valores homogéneos
+ * dentro de la ventana anterior O posterior a la venta (2 meses en mercado
+ * regulado; 1 año en el resto — aquí aproximado por ISIN español / no español,
+ * que peca de conservador para valores de la UE). Se comprueban dos cosas:
+ *
+ * - **Recompra posterior** (`rebought-after`): hay alguna compra del mismo
+ *   valor después de la venta y dentro de la ventana. Es el caso típico
+ *   («vendo en diciembre para aflorar la pérdida y recompro en enero»). Usa
+ *   `allBuyDates`, que incluye las compras que el bucle cronológico aún no ha
+ *   procesado.
+ * - **Compra previa que sigue en cartera** (`held-from-window`): tras la
+ *   venta queda algún lote comprado dentro de la ventana anterior. Mirar los
+ *   lotes que QUEDAN —y no cualquier compra previa— evita marcar la venta
+ *   íntegra de una posición sin recompra, donde no hay nada que diferir.
+ *
+ * Llamar DESPUÉS de consumir los lotes de la venta.
  */
 function detectAntiElusion(
-  buyDates: readonly IsoDate[],
   saleDate: IsoDate,
   isin: string | undefined,
-): boolean {
-  const isSpanishMarket = isin?.startsWith('ES') ?? false
-  const windowStart = isSpanishMarket
-    ? addMonths(saleDate, -2)
-    : addYears(saleDate, -1)
-  const windowEnd = isSpanishMarket
-    ? addMonths(saleDate, 2)
-    : addYears(saleDate, 1)
-  return buyDates.some(
-    (bd) => bd >= windowStart && bd <= windowEnd && bd !== saleDate,
+  remainingLots: readonly Lot[],
+  allBuyDates: readonly IsoDate[],
+): AntiElusionResult {
+  const windowMonths = isin?.startsWith('ES') ? 2 : 12
+  const reasons: AntiElusionReason[] = []
+  if (!ISO_DATE.test(saleDate)) return { windowMonths, reasons }
+
+  const windowStart = addMonths(saleDate, -windowMonths)
+  const windowEnd = addMonths(saleDate, windowMonths)
+
+  const heldFromWindow = remainingLots.some(
+    (lot) =>
+      lot.quantityRemaining > ROUNDING_GUARD &&
+      lot.date >= windowStart &&
+      lot.date <= saleDate,
   )
+  if (heldFromWindow) reasons.push('held-from-window')
+
+  const reboughtAfter = allBuyDates.some((d) => d > saleDate && d <= windowEnd)
+  if (reboughtAfter) reasons.push('rebought-after')
+
+  return { windowMonths, reasons }
 }
 
 function collectFifoEvents(
@@ -139,6 +182,12 @@ export interface FifoResult {
   notices: ParserWarning[]
 }
 
+/**
+ * @param docs Extractos de la misma cuenta, en cualquier orden. Los de
+ *   ejercicios anteriores a `taxYear` aportan base de coste; los posteriores
+ *   solo sirven para detectar recompras tras una venta con pérdida.
+ * @param taxYear Ejercicio declarable: únicamente sus ventas generan filas.
+ */
 export function computeFifoGains(
   docs: readonly StatementDocument[],
   taxYear: number,
@@ -146,9 +195,21 @@ export function computeFifoGains(
   const slots = new Map<string, InstrumentSlot>()
   const rows: IrpfGainLossRow[] = []
   const notices: ParserWarning[] = []
-  const roundingGuard = 1e-6 // ignora imprecisiones sub-céntimo
+  const missingFxSales: string[] = []
 
   const events = collectFifoEvents(docs)
+
+  // Todas las fechas de compra por valor, conocidas de antemano: la detección
+  // anti-elusión necesita ver las recompras POSTERIORES a cada venta, que el
+  // bucle cronológico de abajo todavía no habrá procesado.
+  const allBuyDates = new Map<string, IsoDate[]>()
+  for (const ev of events) {
+    if (ev.kind !== 'buy' || ev.trade.quantity <= 0) continue
+    const key = instrumentKey(ev.trade.instrument)
+    const dates = allBuyDates.get(key) ?? []
+    dates.push(ev.trade.date)
+    allBuyDates.set(key, dates)
+  }
 
   for (const ev of events) {
     if (ev.kind === 'buy') {
@@ -160,15 +221,14 @@ export function computeFifoGains(
         ({
           instrument: t.instrument,
           lots: [],
-          buyDates: [],
         } as InstrumentSlot)
       const totalCostEur = t.gross.eur + t.commission.eur
       slot.lots.push({
         date: t.date,
         quantityRemaining: t.quantity,
         costPerUnitEur: totalCostEur / t.quantity,
+        fxMissing: tradeFxMissing(t),
       })
-      slot.buyDates.push(t.date)
       // Mantenemos el instrumento más enriquecido (por si el primer buy vino
       // sin ISIN pero un buy posterior sí lo trae tras el merge).
       if (!slot.instrument.isin && t.instrument.isin) {
@@ -209,14 +269,16 @@ export function computeFifoGains(
     let remainingToSell = t.quantity
     let acquisitionCostEur = 0
     let hasIncompleteBasis = false
+    let hasMissingFx = tradeFxMissing(t)
     let acquisitionFrom: IsoDate | undefined
     let acquisitionTo: IsoDate | undefined
 
     if (slot) {
-      while (remainingToSell > roundingGuard && slot.lots.length > 0) {
+      while (remainingToSell > ROUNDING_GUARD && slot.lots.length > 0) {
         const lot = slot.lots[0]
         const take = Math.min(lot.quantityRemaining, remainingToSell)
         acquisitionCostEur += take * lot.costPerUnitEur
+        if (lot.fxMissing) hasMissingFx = true
         if (!acquisitionFrom || lot.date < acquisitionFrom) {
           acquisitionFrom = lot.date
         }
@@ -225,18 +287,46 @@ export function computeFifoGains(
         }
         lot.quantityRemaining -= take
         remainingToSell -= take
-        if (lot.quantityRemaining <= roundingGuard) slot.lots.shift()
+        if (lot.quantityRemaining <= ROUNDING_GUARD) slot.lots.shift()
       }
     }
 
-    if (remainingToSell > roundingGuard) {
+    if (remainingToSell > ROUNDING_GUARD) {
       hasIncompleteBasis = true
     }
 
-    // Solo emitimos notices y filas del ejercicio declarable: una venta de un
-    // priorDoc que dispare base incompleta o anti-elusión NO es accionable
-    // para esta declaración (pertenece a la del año en que se realizó).
+    // Solo emitimos notices y filas del ejercicio declarable: una venta de
+    // otro ejercicio que dispare base incompleta o anti-elusión NO es
+    // accionable para esta declaración (pertenece a la del año en que se
+    // realizó).
     if (saleYear !== taxYear) continue
+
+    const inst = slot?.instrument ?? t.instrument
+
+    if (hasMissingFx) {
+      // Sin tipo de cambio no hay resultado: ni ganancia, ni pérdida, ni
+      // anti-elusión evaluable. La fila se lista para que el usuario la vea,
+      // con importes a 0 que la UI no muestra, y queda fuera de los totales.
+      missingFxSales.push(`${inst.symbol} (${t.date})`)
+      rows.push({
+        saleDate: t.date,
+        symbol: inst.symbol,
+        isin: inst.isin,
+        name: inst.name,
+        countryOfIssuer:
+          inst.countryOfIssuer ?? (inst.isin ? inst.isin.slice(0, 2) : undefined),
+        quantity: t.quantity,
+        saleProceedsEur: 0,
+        acquisitionCostEur: 0,
+        gainLossEur: 0,
+        acquisitionFrom,
+        acquisitionTo,
+        hasIncompleteBasis,
+        antiElusionFlag: false,
+        hasMissingFx: true,
+      })
+      continue
+    }
 
     if (hasIncompleteBasis) {
       notices.push({
@@ -247,19 +337,34 @@ export function computeFifoGains(
       })
     }
 
-    const inst = slot?.instrument ?? t.instrument
     const gainLossEur = saleProceedsEur - acquisitionCostEur
 
-    const antiElusionFlag =
-      gainLossEur < -roundingGuard &&
-      slot !== undefined &&
-      detectAntiElusion(slot.buyDates, t.date, inst.isin)
+    const antiElusion =
+      gainLossEur < -ROUNDING_GUARD
+        ? detectAntiElusion(
+            t.date,
+            inst.isin,
+            slot?.lots ?? [],
+            allBuyDates.get(key) ?? [],
+          )
+        : null
+    const antiElusionFlag = antiElusion !== null && antiElusion.reasons.length > 0
 
-    if (antiElusionFlag) {
+    if (antiElusion && antiElusionFlag) {
+      const short = antiElusion.windowMonths === 2
+      const after = short ? 'los 2 meses posteriores' : 'el año posterior'
+      const before = short ? 'los 2 meses anteriores' : 'el año anterior'
+      const why = antiElusion.reasons
+        .map((r) =>
+          r === 'rebought-after'
+            ? `hay una recompra del mismo valor en ${after} a la venta`
+            : `siguen en cartera títulos del mismo valor comprados en ${before}`,
+        )
+        .join(' y ')
       notices.push({
         severity: 'warn',
         code: 'fifo-anti-elusion',
-        message: `Posible regla anti-elusión en ${inst.symbol} (${t.date}): pérdida con compra del mismo ISIN en ventana cercana. La AEAT difiere la pérdida hasta que se transmitan los títulos recomprados. Revisa con un asesor; el motor NO aplica el diferimiento automáticamente.`,
+        message: `Posible regla anti-elusión en ${inst.symbol} (${t.date}): pérdida en una venta y ${why}. La AEAT difiere la pérdida hasta que se transmitan esos títulos. Revisa con un asesor; el motor NO aplica el diferimiento automáticamente.`,
         eventId: t.id,
       })
     }
@@ -279,6 +384,7 @@ export function computeFifoGains(
       acquisitionTo,
       hasIncompleteBasis,
       antiElusionFlag,
+      hasMissingFx: false,
     })
   }
 
@@ -289,21 +395,34 @@ export function computeFifoGains(
       a.symbol.localeCompare(b.symbol),
   )
 
-  const totalValorTransmisionEur = rows.reduce(
+  // Los totales solo suman filas con resultado calculable.
+  const computable = rows.filter((r) => !r.hasMissingFx)
+  const totalValorTransmisionEur = computable.reduce(
     (s, r) => s + r.saleProceedsEur,
     0,
   )
-  const totalValorAdquisicionEur = rows.reduce(
+  const totalValorAdquisicionEur = computable.reduce(
     (s, r) => s + r.acquisitionCostEur,
     0,
   )
-  const totalGananciasEur = rows
+  const totalGananciasEur = computable
     .filter((r) => r.gainLossEur > 0)
     .reduce((s, r) => s + r.gainLossEur, 0)
-  const totalPerdidasEur = rows
+  const totalPerdidasEur = computable
     .filter((r) => r.gainLossEur < 0)
     .reduce((s, r) => s + Math.abs(r.gainLossEur), 0)
   const netoEur = totalGananciasEur - totalPerdidasEur
+
+  if (missingFxSales.length > 0) {
+    const shown = missingFxSales.slice(0, 5).join(', ')
+    const more =
+      missingFxSales.length > 5 ? ` y ${missingFxSales.length - 5} más` : ''
+    notices.push({
+      severity: 'error',
+      code: 'fifo-fx-missing',
+      message: `${missingFxSales.length} venta(s) sin tipo de cambio a euros: ${shown}${more}. No se puede calcular su resultado y NO están incluidas en los totales de plusvalías, que por tanto están incompletos. Calcula esas ventas a mano con el tipo oficial del BCE del día de cada operación (venta y compras).`,
+    })
+  }
 
   // Aviso informativo sobre acciones corporativas fuera de scope.
   if (rows.length > 0) {
@@ -325,6 +444,7 @@ export function computeFifoGains(
     totalGananciasEur,
     totalPerdidasEur,
     netoEur,
+    rowsExcludedMissingFx: missingFxSales.length,
     rows,
   }
 

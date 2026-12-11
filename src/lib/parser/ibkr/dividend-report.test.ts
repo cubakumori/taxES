@@ -110,3 +110,22 @@ describe('parseIbkrDividendReport', () => {
     expect(() => parseIbkrDividendReport(bad)).toThrow(/Account/)
   })
 })
+
+describe('parseIbkrDividendReport — divisa base', () => {
+  it('rechaza un informe de una cuenta con divisa base distinta de EUR', () => {
+    const usdBase = DIVIDEND_REPORT_BASIC_2025.replace(
+      'Account,Data,U00001234,test-account,John Example,EUR,',
+      'Account,Data,U00001234,test-account,John Example,USD,',
+    )
+    expect(usdBase).not.toBe(DIVIDEND_REPORT_BASIC_2025)
+    expect(() => parseIbkrDividendReport(usdBase)).toThrow(/divisa base USD/)
+  })
+
+  it('acepta la divisa base EUR aunque venga en minúsculas o con espacios', () => {
+    const lower = DIVIDEND_REPORT_BASIC_2025.replace(
+      'Account,Data,U00001234,test-account,John Example,EUR,',
+      'Account,Data,U00001234,test-account,John Example, eur ,',
+    )
+    expect(parseIbkrDividendReport(lower).accountInfo.baseCurrency).toBe('EUR')
+  })
+})

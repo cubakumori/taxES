@@ -31,6 +31,11 @@ export type IsoDate = string
  *
  * Para divisa EUR: `fxRate` = 1 y `fxDate` = `date` del evento. Se mantienen
  * poblados para que el código consumidor no tenga que hacer null-checks.
+ *
+ * **Tipo de cambio no resuelto**: si el parser no pudo convertir a euros
+ * (divisa que el BCE no publica, o fecha posterior al histórico incluido), el
+ * importe queda con `fxRate = 0` y `eur = 0`. Ese `eur` NO es un cero real:
+ * cualquier cálculo que lo consuma debe comprobar antes `isFxMissing()`.
  */
 export interface Money {
   /** Importe en la divisa original. */
@@ -43,6 +48,14 @@ export interface Money {
   fxRate: number
   /** Fecha del tipo de cambio. Normalmente coincide con la fecha del evento. */
   fxDate: IsoDate
+}
+
+/**
+ * `true` si el importe no pudo convertirse a euros (ver `Money`). Un importe 0
+ * o en EUR nunca está «sin tipo»: no necesita conversión.
+ */
+export function isFxMissing(money: Money): boolean {
+  return money.currency !== 'EUR' && money.amount !== 0 && money.fxRate === 0
 }
 
 /** Identificación del instrumento financiero. */

@@ -106,11 +106,18 @@ export interface IrpfGainLossRow {
   hasIncompleteBasis: boolean
   /**
    * `true` si el motor detecta un posible supuesto de regla anti-elusión
-   * (2 meses mercado español / 1 año extranjero): pérdida realizada con compra
-   * del mismo ISIN en ventana cercana. Solo aviso; el motor NO difiere la
-   * pérdida automáticamente.
+   * (2 meses mercado español / 1 año extranjero): pérdida realizada habiendo
+   * (a) títulos del mismo ISIN comprados dentro de la ventana anterior que
+   * siguen en cartera tras la venta, o (b) una recompra dentro de la ventana
+   * posterior. Solo aviso; el motor NO difiere la pérdida automáticamente.
    */
   antiElusionFlag: boolean
+  /**
+   * `true` si la venta, o alguna de las compras que la respaldan, no pudo
+   * convertirse a euros (sin tipo de cambio BCE). Los importes de la fila NO
+   * son fiables y la fila queda FUERA de los totales del resumen.
+   */
+  hasMissingFx: boolean
 }
 
 /** Resumen de plusvalías/minusvalías por transmisión de valores. */
@@ -126,6 +133,11 @@ export interface IrpfGainLossSummary {
   totalPerdidasEur: number
   /** Neto = ganancias − pérdidas. */
   netoEur: number
+  /**
+   * Ventas del ejercicio excluidas de los totales anteriores por no tener tipo
+   * de cambio (`hasMissingFx`). Si es > 0, los totales están INCOMPLETOS.
+   */
+  rowsExcludedMissingFx: number
   rows: IrpfGainLossRow[]
 }
 

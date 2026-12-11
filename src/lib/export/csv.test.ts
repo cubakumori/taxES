@@ -39,6 +39,36 @@ describe('toCsv', () => {
   })
 })
 
+describe('toCsv — inyección de fórmulas', () => {
+  const cell = (value: unknown): string =>
+    toCsv([{ a: value }], [{ key: 'a', label: 'A' }])
+      .replace(/^\ufeff/, '')
+      .split('\r\n')[1]
+
+  it.each([
+    ['=HYPERLINK("http://evil.example","ver")', `"'=HYPERLINK(""http://evil.example"",""ver"")"`],
+    ['@SUM(1+1)', "'@SUM(1+1)"],
+    ['+cmd|x', "'+cmd|x"],
+    ['-1+1', "'-1+1"],
+    ['\t=1+1', "'\t=1+1"],
+  ])('neutraliza %j con un apóstrofo', (input, expected) => {
+    expect(cell(input)).toBe(expected)
+  })
+
+  it.each(['-845,44', '-845.44', '+34', '-7', '0,00'])(
+    'deja intacto el número %s para que siga siendo numérico',
+    (input) => {
+      expect(cell(input)).toBe(input)
+    },
+  )
+
+  it('no toca textos normales ni símbolos con guion interior', () => {
+    expect(cell('Enagás SA')).toBe('Enagás SA')
+    expect(cell('BRK-B')).toBe('BRK-B')
+    expect(cell('15,0 %')).toBe('15,0 %')
+  })
+})
+
 describe('formatNumberCsv', () => {
   it('usa coma decimal y 2 decimales por defecto', () => {
     expect(formatNumberCsv(1234.5)).toBe('1234,50')

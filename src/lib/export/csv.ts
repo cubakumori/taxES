@@ -9,6 +9,8 @@
  *   usuario tenga que hacer "Importar datos" manualmente.
  * - Valores con `;`, `"` o salto de línea se entrecomillan; las comillas
  *   internas se escapan duplicándolas (RFC 4180).
+ * - Los textos que empiezan por un carácter que dispara fórmulas se neutralizan
+ *   con un apóstrofo (ver `neutralizeFormula`).
  */
 
 export const CSV_SEPARATOR = ';'
@@ -21,9 +23,31 @@ export interface CsvColumn<T> {
   format?: (value: T[keyof T & string], row: T) => string
 }
 
+/**
+ * Neutraliza la inyección de fórmulas («CSV injection»). Excel, LibreOffice y
+ * Google Sheets interpretan como fórmula cualquier celda que empiece por `=`,
+ * `+`, `-`, `@`, tabulador o retorno de carro, aunque vaya entrecomillada. Los
+ * textos que exportamos (nombre o símbolo del instrumento…) salen de archivos
+ * externos —el extracto del broker o una sesión JSON importada—, así que un
+ * valor como `=HYPERLINK(…)` se ejecutaría al abrir el CSV.
+ *
+ * Mitigación recomendada por OWASP: anteponer un apóstrofo, que la hoja de
+ * cálculo trata como «esto es texto». Los números (incluidos los negativos,
+ * `-845,44`) se dejan intactos para que sigan siendo numéricos.
+ */
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/
+const PLAIN_NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
+
+function neutralizeFormula(s: string): string {
+  if (!FORMULA_TRIGGER.test(s) || PLAIN_NUMBER.test(s)) return s
+  return `'${s}`
+}
+
 /** Escapa un campo siguiendo RFC 4180 adaptado al separador configurado. */
 function escape(value: unknown): string {
-  const s = value === null || value === undefined ? '' : String(value)
+  const s = neutralizeFormula(
+    value === null || value === undefined ? '' : String(value),
+  )
   if (s.includes(CSV_SEPARATOR) || s.includes('"') || s.includes('\n') || s.includes('\r')) {
     return `"${s.replace(/"/g, '""')}"`
   }

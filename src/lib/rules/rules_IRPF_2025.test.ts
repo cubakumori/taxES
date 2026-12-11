@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { DIVIDEND_REPORT_BASIC_2025 } from '../__fixtures__'
+import {
+  ACTIVITY_STATEMENT_WITH_BUYS_2024,
+  ACTIVITY_STATEMENT_WITH_SELLS_2025,
+  DIVIDEND_REPORT_BASIC_2025,
+} from '../__fixtures__'
+import { parseIbkrActivityStatement } from '../parser/ibkr/activity-statement'
 import { parseIbkrDividendReport } from '../parser/ibkr/dividend-report'
+import type { StatementDocument } from '../parser/types'
 import { applyRulesIrpf2025 } from './rules_IRPF_2025'
 
 describe('applyRulesIrpf2025', () => {
@@ -76,9 +82,63 @@ describe('applyRulesIrpf2025', () => {
     expect(sg).toBeUndefined()
   })
 
-  it('usa como versión del motor "IRPF_2025_v0.1.0"', () => {
+  it('identifica el motor con el prefijo IRPF_2025', () => {
     const doc = parseIbkrDividendReport(DIVIDEND_REPORT_BASIC_2025)
     const irpf = applyRulesIrpf2025(doc)
     expect(irpf.motorReglasVersion).toMatch(/^IRPF_2025/)
+  })
+})
+
+describe('applyRulesIrpf2025 — ejercicio distinto de 2025', () => {
+  it('no avisa cuando el extracto es de 2025', () => {
+    const irpf = applyRulesIrpf2025(parseIbkrDividendReport(DIVIDEND_REPORT_BASIC_2025))
+    expect(irpf.avisos.some((a) => a.code === 'rules-year-mismatch')).toBe(false)
+  })
+
+  it('avisa (warn) cuando se aplica a un extracto de otro ejercicio', () => {
+    const doc2024 = parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_BUYS_2024)
+    const irpf = applyRulesIrpf2025(doc2024)
+    const notice = irpf.avisos.find((a) => a.code === 'rules-year-mismatch')
+    expect(notice?.severity).toBe('warn')
+    expect(notice?.message).toContain('2024')
+    expect(notice?.message).toContain('2025')
+  })
+})
+
+describe('applyRulesIrpf2025 — tipos de cambio y ejercicios posteriores', () => {
+  it('propaga al resumen los avisos de tipo de cambio del parser', () => {
+    const doc: StatementDocument = {
+      ...parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_SELLS_2025),
+    }
+    doc.warnings = [
+      ...doc.warnings,
+      { severity: 'warn', code: 'fx-rate-missing', message: 'USD: 1 movimiento(s) sin tipo de cambio BCE.' },
+      { severity: 'warn', code: 'fx-currency-unsupported', message: 'TWD: divisa no publicada por el BCE.' },
+    ]
+    const irpf = applyRulesIrpf2025(doc)
+    const fx = irpf.avisos.filter((a) => a.code.startsWith('parser-fx-'))
+    expect(fx.map((a) => a.code).sort()).toEqual([
+      'parser-fx-currency-unsupported',
+      'parser-fx-rate-missing',
+    ])
+    expect(fx.every((a) => a.severity === 'warn')).toBe(true)
+  })
+
+  it('laterDocs no añade ventas al ejercicio ni altera sus totales', () => {
+    const prior = parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_BUYS_2024)
+    const current = parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_SELLS_2025)
+    // Un «2026» fabricado reutilizando el extracto de ventas con otras fechas.
+    const later = parseIbkrActivityStatement(
+      ACTIVITY_STATEMENT_WITH_SELLS_2025.replaceAll('2025', '2026'),
+    )
+    expect(later.taxYear).toBe(2026)
+
+    const base = applyRulesIrpf2025(current, { priorDocs: [prior] })
+    const withLater = applyRulesIrpf2025(current, { priorDocs: [prior], laterDocs: [later] })
+    expect(withLater.plusvalias?.rows.length).toBe(base.plusvalias?.rows.length)
+    expect(withLater.plusvalias?.netoEur).toBeCloseTo(base.plusvalias!.netoEur, 2)
+    expect(
+      withLater.plusvalias?.rows.every((r) => r.saleDate.startsWith('2025')),
+    ).toBe(true)
   })
 })

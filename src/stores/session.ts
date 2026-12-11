@@ -6,27 +6,30 @@
  * uno que la mantenga actualiza la existente. El usuario puede conmutar entre
  * sesiones guardadas desde la UI sin reuploadear los CSV.
  *
- * Export/import de sesiones completas como JSON (incluye ambos docs).
+ * Export/import de sesiones completas como JSON (incluye ambos docs). La
+ * importación va en dos pasos —leer/validar y aplicar— para que la UI pueda
+ * pedir confirmación antes de sustituir una sesión guardada.
  */
 
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, toRaw, watch } from 'vue'
 import { z } from 'zod'
+// Imports por fichero, no por el barrel `@lib/parser`: el parser del Informe
+// de Actividad arrastra el histórico de tipos BCE (~0,7 MB) y se carga bajo
+// demanda en `loadFile`. Un import estático desde el barrel lo metería de
+// vuelta en el bundle inicial.
+import { detectIbkrFileType, type IbkrFileType } from '@lib/parser/ibkr/detect'
+import { parseIbkrDividendReport } from '@lib/parser/ibkr/dividend-report'
 import {
-  detectIbkrFileType,
-  type IbkrFileType,
   type MergedStatementDocument,
   mergeIbkrStatements,
-  parseIbkrActivityStatement,
-  parseIbkrDividendReport,
-  type StatementDocument,
-} from '@lib/parser'
+} from '@lib/parser/merge'
+import { validateStatementDocument } from '@lib/parser/schema'
+import type { StatementDocument } from '@lib/parser/types'
 import {
   decryptEnvelope,
   encryptJsonToEnvelope,
   isEncryptedEnvelope,
-  WeakEnvelopeError,
-  WrongPassphraseError,
 } from '@lib/crypto/envelope'
 import {
   buildDividendsDetailCsv,
@@ -47,7 +50,104 @@ import {
   type StoredSession,
 } from '@lib/storage/sessions'
 
-const MAX_BYTES = 20 * 1024 * 1024
+/** Tamaño máximo de un extracto CSV o de un archivo de sesión importado. */
+export const MAX_FILE_BYTES = 20 * 1024 * 1024
+
+/** Contenido de un export de sesión en claro (también el interior de un backup cifrado). */
+export interface SessionExportPayload {
+  app: 'taxES'
+  v: 1
+  exportedAt: string
+  dividendDoc: StatementDocument | null
+  activityDoc: StatementDocument | null
+  fileName: string | null
+  lastFileType: IbkrFileType | null
+}
+
+/**
+ * Sesión leída y validada de un archivo, todavía SIN aplicar. La UI la usa
+ * para pedir confirmación cuando importar sustituiría una sesión guardada.
+ */
+export interface SessionImportCandidate {
+  payload: SessionExportPayload
+  /** Etiqueta de la sesión resultante, o `null` si no se puede identificar. */
+  label: string | null
+  /** Sesión ya guardada con la misma clave `(ejercicio, cuenta)`, si la hay. */
+  replaces: StoredSession | null
+}
+
+// Forma exterior del export. Los documentos se validan aparte, evento a
+// evento, con `validateStatementDocument` para poder decir qué campo falla.
+const sessionExportShape = z.object({
+  app: z.literal('taxES'),
+  v: z.literal(1),
+  exportedAt: z.string(),
+  dividendDoc: z.unknown(),
+  activityDoc: z.unknown(),
+  fileName: z.string().nullable(),
+  lastFileType: z
+    .enum(['dividend-report', 'activity-statement', 'unknown'])
+    .nullable(),
+})
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('El archivo no es un JSON válido.')
+  }
+}
+
+/** Valida un export en claro ya parseado. Lanza con un mensaje para el usuario. */
+function parsePlainExport(raw: unknown): SessionExportPayload {
+  const shape = sessionExportShape.safeParse(raw)
+  if (!shape.success) {
+    throw new Error(
+      'Formato de sesión no reconocido. Se esperaba un export JSON generado por taxES (campos app/v/dividendDoc/activityDoc).',
+    )
+  }
+  const docs: Pick<SessionExportPayload, 'dividendDoc' | 'activityDoc'> = {
+    dividendDoc: null,
+    activityDoc: null,
+  }
+  for (const key of ['dividendDoc', 'activityDoc'] as const) {
+    const value = shape.data[key]
+    if (value === null || value === undefined) continue
+    const validation = validateStatementDocument(value)
+    if (!validation.ok) {
+      throw new Error(
+        `El archivo no es una sesión válida de taxES: «${key}» no tiene el formato esperado (${validation.issue}).`,
+      )
+    }
+    docs[key] = validation.doc
+  }
+  if (!docs.dividendDoc && !docs.activityDoc) {
+    throw new Error('El archivo no contiene ningún extracto: no hay nada que importar.')
+  }
+  return {
+    app: 'taxES',
+    v: 1,
+    exportedAt: shape.data.exportedAt,
+    ...docs,
+    fileName: shape.data.fileName,
+    lastFileType: shape.data.lastFileType,
+  }
+}
+
+/**
+ * Ejecuta un cálculo derivado capturando cualquier excepción. Los `computed`
+ * del store se evalúan durante el render: si el motor lanzara con los datos de
+ * la sesión activa, la app quedaría en blanco en cada arranque (la sesión se
+ * recarga sola desde IndexedDB) sin forma de salir desde la UI.
+ */
+function attempt<T>(label: string, fn: () => T): { value: T | null; error: string | null } {
+  try {
+    return { value: fn(), error: null }
+  } catch (err) {
+    console.error(`Error al ${label}:`, err)
+    return { value: null, error: err instanceof Error ? err.message : String(err) }
+  }
+}
 
 export type SessionStatus =
   | 'loading'
@@ -58,17 +158,31 @@ export type SessionStatus =
 
 export const useSessionStore = defineStore('session', () => {
   const status = ref<SessionStatus>('loading')
-  const dividendDoc = ref<StatementDocument | null>(null)
-  const activityDoc = ref<StatementDocument | null>(null)
+  // `shallowRef`, no `ref`: los documentos se sustituyen enteros y nunca se
+  // mutan in-place, así que la reactividad profunda solo costaría (miles de
+  // eventos envueltos en proxies) y, sobre todo, IMPIDE guardarlos: IndexedDB
+  // clona con el algoritmo estructurado, que rechaza los Proxy de Vue
+  // (`DataCloneError`). Con `ref` la sesión parecía guardada (actualización
+  // optimista) pero no sobrevivía a una recarga.
+  const dividendDoc = shallowRef<StatementDocument | null>(null)
+  const activityDoc = shallowRef<StatementDocument | null>(null)
   const fileName = ref<string | null>(null)
   const lastFileType = ref<IbkrFileType | null>(null)
   const errorMessage = ref<string | null>(null)
 
-  const savedSessions = ref<StoredSession[]>([])
+  // Mismo motivo: sus documentos acaban en `dividendDoc`/`activityDoc` al
+  // cambiar de sesión, y de ahí vuelven a IndexedDB. La lista se reasigna
+  // entera en cada cambio; no usar `.push()` ni mutar sus elementos.
+  const savedSessions = shallowRef<StoredSession[]>([])
   const activeSessionId = ref<string | null>(null)
 
-  const mergedDoc = computed<MergedStatementDocument | null>(() =>
-    mergeIbkrStatements(dividendDoc.value, activityDoc.value),
+  const mergeResult = computed(() =>
+    attempt('fusionar los extractos', () =>
+      mergeIbkrStatements(dividendDoc.value, activityDoc.value),
+    ),
+  )
+  const mergedDoc = computed<MergedStatementDocument | null>(
+    () => mergeResult.value.value,
   )
 
   const hasAnyData = computed(
@@ -87,39 +201,64 @@ export const useSessionStore = defineStore('session', () => {
   )
 
   /**
-   * Documentos de años ANTERIORES para la misma cuenta IBKR. Solo aportan
-   * base de coste al motor FIFO; no generan eventos tributables en el
-   * ejercicio declarable. Se extraen de `savedSessions` — ya en memoria —
-   * sin round-trip adicional a IndexedDB.
+   * Documentos de OTROS ejercicios de la misma cuenta IBKR, ya en memoria en
+   * `savedSessions` (sin round-trip adicional a IndexedDB). No generan eventos
+   * tributables en el ejercicio declarable:
+   * - `prior` (años anteriores) aporta la base de coste al motor FIFO;
+   * - `later` (años posteriores) solo permite detectar recompras tras una
+   *   venta con pérdida de final de año (regla anti-elusión).
    */
-  const priorDocsForFifo = computed<StatementDocument[]>(() => {
+  const otherYearDocs = computed<{
+    prior: StatementDocument[]
+    later: StatementDocument[]
+  }>(() => {
+    const prior: StatementDocument[] = []
+    const later: StatementDocument[] = []
     const currentYear = currentTaxYear.value
     const currentAcc = currentAccountId.value
-    if (currentYear === null || currentAcc === null) return []
-    const priors: StatementDocument[] = []
+    if (currentYear === null || currentAcc === null) return { prior, later }
     for (const s of savedSessions.value) {
-      if (s.accountId !== currentAcc) continue
-      if (s.taxYear >= currentYear) continue
-      const merged = mergeIbkrStatements(s.dividendDoc, s.activityDoc)
-      if (merged) priors.push(merged)
+      if (s.accountId !== currentAcc || s.taxYear === currentYear) continue
+      // Una sesión guardada ilegible no debe impedir calcular la actual.
+      const merged = attempt(`fusionar la sesión ${s.label}`, () =>
+        mergeIbkrStatements(s.dividendDoc, s.activityDoc),
+      ).value
+      if (!merged) continue
+      if (s.taxYear < currentYear) prior.push(merged)
+      else later.push(merged)
     }
-    return priors
+    return { prior, later }
   })
 
-  const summary = computed<IrpfSummary | null>(() => {
-    const d = mergedDoc.value
-    if (!d) return null
-    // Solo producir un resumen IRPF si hay contenido tributable. Las compras
-    // sueltas sin ventas ni dividendos no generan casilla alguna — caeríamos
-    // en un resumen todo-ceros que confunde al usuario. En ese caso devolvemos
-    // null y Home.vue muestra el estado parcial (upload + slots con check).
-    const hasDividends = d.events.some((e) => e.kind === 'dividend')
-    const hasSells = d.events.some(
-      (e) => e.kind === 'trade' && e.side === 'sell',
-    )
-    if (!hasDividends && !hasSells) return null
-    return applyRulesIrpf2025(d, { priorDocs: priorDocsForFifo.value })
-  })
+  const summaryResult = computed(() =>
+    attempt<IrpfSummary | null>('calcular el resumen IRPF', () => {
+      const d = mergedDoc.value
+      if (!d) return null
+      // Solo producir un resumen IRPF si hay contenido tributable. Las compras
+      // sueltas sin ventas ni dividendos no generan casilla alguna — caeríamos
+      // en un resumen todo-ceros que confunde al usuario. En ese caso devolvemos
+      // null y Home.vue muestra el estado parcial (upload + slots con check).
+      const hasDividends = d.events.some((e) => e.kind === 'dividend')
+      const hasSells = d.events.some(
+        (e) => e.kind === 'trade' && e.side === 'sell',
+      )
+      if (!hasDividends && !hasSells) return null
+      return applyRulesIrpf2025(d, {
+        priorDocs: otherYearDocs.value.prior,
+        laterDocs: otherYearDocs.value.later,
+      })
+    }),
+  )
+  const summary = computed<IrpfSummary | null>(() => summaryResult.value.value)
+
+  /**
+   * Mensaje si la fusión o el motor de reglas lanzaron con los datos de la
+   * sesión activa; `null` en el caso normal. La UI lo muestra en un panel con
+   * salida (eliminar la sesión / volver a subir los CSV).
+   */
+  const computeError = computed<string | null>(
+    () => mergeResult.value.error ?? summaryResult.value.error,
+  )
 
   // -----------------------------------------------------------------------
   // Inicialización: migración de localStorage → IDB y carga de sesión activa
@@ -177,8 +316,10 @@ export const useSessionStore = defineStore('session', () => {
       label: makeSessionLabel(year, accountId),
       taxYear: year,
       accountId,
-      dividendDoc: dividendDoc.value,
-      activityDoc: activityDoc.value,
+      // `toRaw` es un seguro: si algún día un documento llegara aquí envuelto
+      // en un proxy reactivo, IndexedDB no podría clonarlo.
+      dividendDoc: toRaw(dividendDoc.value),
+      activityDoc: toRaw(activityDoc.value),
       fileName: fileName.value,
       lastFileType: lastFileType.value,
       createdAt: existing?.createdAt ?? now,
@@ -224,9 +365,9 @@ export const useSessionStore = defineStore('session', () => {
     errorMessage.value = null
 
     try {
-      if (file.size > MAX_BYTES) {
+      if (file.size > MAX_FILE_BYTES) {
         throw new Error(
-          `El archivo supera el tamaño máximo (${(MAX_BYTES / 1024 / 1024).toFixed(0)} MB).`,
+          `El archivo supera el tamaño máximo (${(MAX_FILE_BYTES / 1024 / 1024).toFixed(0)} MB).`,
         )
       }
       await new Promise((r) => setTimeout(r, 0))
@@ -243,6 +384,14 @@ export const useSessionStore = defineStore('session', () => {
       if (type === 'dividend-report') {
         dividendDoc.value = parseIbkrDividendReport(text)
       } else {
+        // Carga bajo demanda: este módulo incluye el histórico de tipos BCE.
+        const { parseIbkrActivityStatement } = await import(
+          '@lib/parser/ibkr/activity-statement'
+        ).catch(() => {
+          throw new Error(
+            'No se pudo cargar el módulo de tipos de cambio BCE. Comprueba la conexión y recarga la página.',
+          )
+        })
         activityDoc.value = parseIbkrActivityStatement(text)
       }
 
@@ -309,48 +458,6 @@ export const useSessionStore = defineStore('session', () => {
   // Import / Export JSON de sesión completa
   // -----------------------------------------------------------------------
 
-  interface SessionExportPayload {
-    app: 'taxES'
-    v: 1
-    exportedAt: string
-    dividendDoc: StatementDocument | null
-    activityDoc: StatementDocument | null
-    fileName: string | null
-    lastFileType: IbkrFileType | null
-  }
-
-  // Schema laxo: validamos la forma mínima necesaria para evitar que un JSON
-  // bien formado pero con estructura distinta haga crashear la UI. Los
-  // sub-docs se tratan como `unknown` a nivel zod y se confían al resto del
-  // flujo (merger + motor de reglas), que ya los consume defensivamente.
-  const statementDocSchema = z
-    .object({
-      accountInfo: z.object({
-        accountId: z.string().optional(),
-        baseCurrency: z.string(),
-        periodFrom: z.string(),
-        periodTo: z.string(),
-        broker: z.literal('IBKR'),
-      }),
-      taxYear: z.number().int(),
-      events: z.array(z.unknown()),
-      warnings: z.array(z.unknown()),
-      parsedAt: z.string(),
-      parserVersion: z.string(),
-    })
-    .passthrough()
-
-  const sessionExportSchema = z.object({
-    app: z.literal('taxES'),
-    v: z.literal(1),
-    exportedAt: z.string(),
-    dividendDoc: statementDocSchema.nullable(),
-    activityDoc: statementDocSchema.nullable(),
-    fileName: z.string().nullable(),
-    lastFileType: z.enum(['dividend-report', 'activity-statement', 'unknown'])
-      .nullable(),
-  })
-
   function exportSummaryCsv(): string | null {
     if (!summary.value) return null
     return buildSummaryByCountryCsv(summary.value)
@@ -381,43 +488,77 @@ export const useSessionStore = defineStore('session', () => {
     return JSON.stringify(payload, null, 2)
   }
 
-  async function importSessionJson(text: string): Promise<void> {
-    status.value = 'processing'
-    errorMessage.value = null
-    try {
-      const raw: unknown = JSON.parse(text)
-      const result = sessionExportSchema.safeParse(raw)
-      if (!result.success) {
-        throw new Error(
-          'Formato de sesión no reconocido. Se esperaba un export JSON generado por taxES v1 con los campos app/v/dividendDoc/activityDoc.',
-        )
-      }
-      const data = result.data
-      dividendDoc.value = (data.dividendDoc as StatementDocument | null) ?? null
-      activityDoc.value = (data.activityDoc as StatementDocument | null) ?? null
-      fileName.value = data.fileName
-      lastFileType.value = data.lastFileType
-      status.value = hasAnyData.value ? 'ready' : 'idle'
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : String(err)
-      status.value = 'error'
-    }
-  }
-
   /**
-   * Detecta si un texto JSON representa un export plano (`plain`), un envelope
-   * cifrado (`encrypted`) o no es un export reconocible (`invalid`). Permite a
-   * la UI decidir si pedir passphrase antes de importar.
+   * Detecta si un texto JSON es un export en claro (`plain`), un backup cifrado
+   * (`encrypted`) o no parece de taxES (`invalid`). Solo mira la forma exterior
+   * para decidir el flujo; la validación completa la hacen `readSessionImport`
+   * y `decryptSessionImport`, que dan un mensaje concreto si algo falla.
    */
   function detectImportKind(text: string): 'plain' | 'encrypted' | 'invalid' {
     try {
       const raw: unknown = JSON.parse(text)
       if (isEncryptedEnvelope(raw)) return 'encrypted'
-      if (sessionExportSchema.safeParse(raw).success) return 'plain'
+      if (sessionExportShape.safeParse(raw).success) return 'plain'
       return 'invalid'
     } catch {
       return 'invalid'
     }
+  }
+
+  function toCandidate(payload: SessionExportPayload): SessionImportCandidate {
+    const doc = payload.dividendDoc ?? payload.activityDoc
+    const accountId =
+      payload.dividendDoc?.accountInfo.accountId ??
+      payload.activityDoc?.accountInfo.accountId ??
+      null
+    if (!doc || accountId === null) {
+      return { payload, label: null, replaces: null }
+    }
+    const id = makeSessionId(doc.taxYear, accountId)
+    return {
+      payload,
+      label: makeSessionLabel(doc.taxYear, accountId),
+      replaces: savedSessions.value.find((s) => s.id === id) ?? null,
+    }
+  }
+
+  /**
+   * Lee y valida un export en claro SIN aplicarlo. Lanza un `Error` con mensaje
+   * para el usuario si el archivo no es una sesión válida.
+   */
+  function readSessionImport(text: string): SessionImportCandidate {
+    return toCandidate(parsePlainExport(parseJson(text)))
+  }
+
+  /**
+   * Descifra un backup y valida su contenido SIN aplicarlo. Propaga los errores
+   * de `decryptEnvelope` (`WrongPassphraseError`, `WeakEnvelopeError`,
+   * `InvalidEnvelopeError`) y los de validación de la sesión.
+   */
+  async function decryptSessionImport(
+    text: string,
+    passphrase: string,
+  ): Promise<SessionImportCandidate> {
+    const raw = parseJson(text)
+    if (!isEncryptedEnvelope(raw)) {
+      throw new Error('El archivo no es un backup cifrado de taxES.')
+    }
+    return readSessionImport(await decryptEnvelope(raw, passphrase))
+  }
+
+  /**
+   * Aplica una sesión ya validada. El auto-guardado la persiste con la clave
+   * `(ejercicio, cuenta)`: si `candidate.replaces` no es null, la sustituye —
+   * la UI debe haber pedido confirmación antes de llamar aquí.
+   */
+  function commitSessionImport(candidate: SessionImportCandidate): void {
+    const { payload } = candidate
+    dividendDoc.value = payload.dividendDoc
+    activityDoc.value = payload.activityDoc
+    fileName.value = payload.fileName
+    lastFileType.value = payload.lastFileType
+    errorMessage.value = null
+    status.value = 'ready'
   }
 
   /** Cifra la sesión actual con una passphrase y devuelve el envelope JSON. */
@@ -427,45 +568,13 @@ export const useSessionStore = defineStore('session', () => {
     return JSON.stringify(envelope, null, 2)
   }
 
-  /** Descifra un envelope y aplica la sesión. Lanza en caso de passphrase mala. */
-  async function importSessionEncrypted(
-    text: string,
-    passphrase: string,
-  ): Promise<void> {
-    status.value = 'processing'
-    errorMessage.value = null
-    try {
-      const raw: unknown = JSON.parse(text)
-      if (!isEncryptedEnvelope(raw)) {
-        throw new Error('El archivo no es un backup cifrado de taxES v1.')
-      }
-      const plaintext = await decryptEnvelope(raw, passphrase)
-      await importSessionJson(plaintext)
-      // importSessionJson deja errorMessage poblado si el plaintext no es una
-      // sesión válida; en ese caso re-lanzamos para que la UI pueda reintentar.
-      if (errorMessage.value) {
-        throw new Error(errorMessage.value)
-      }
-    } catch (err) {
-      const msg =
-        err instanceof WrongPassphraseError || err instanceof WeakEnvelopeError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : String(err)
-      errorMessage.value = msg
-      status.value = 'error'
-      // Re-lanzamos para que la UI pueda distinguir passphrase mala y reintentar.
-      throw err
-    }
-  }
-
   return {
     status,
     dividendDoc,
     activityDoc,
     mergedDoc,
     summary,
+    computeError,
     fileName,
     lastFileType,
     errorMessage,
@@ -488,8 +597,9 @@ export const useSessionStore = defineStore('session', () => {
     exportSummaryCsv,
     exportDividendsCsv,
     exportPlusvaliasCsv,
-    importSessionJson,
-    importSessionEncrypted,
     detectImportKind,
+    readSessionImport,
+    decryptSessionImport,
+    commitSessionImport,
   }
 })

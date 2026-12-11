@@ -3,32 +3,14 @@
  * resumen de lo que el parser extrae. No toca red, no toca backend.
  *
  * Uso:
- *   npm run parse:sample                         # busca un fichero en samples/ o ibkr/
+ *   npm run parse:sample                         # primer *DividendReport*.csv de samples/
  *   npm run parse:sample -- ruta/al/fichero.csv  # fichero concreto
  */
 
-import { readFileSync, existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { parseIbkrDividendReport } from '../src/lib/parser/index'
 import type { DividendEvent, StatementEvent, WithholdingEvent } from '../src/lib/parser/index'
-
-const CANDIDATES = [
-  'samples/DividendReport.csv',
-  'samples/ibkr/taxes/DividendReport.csv',
-  'ibkr/taxes/U00001234.2025.DividendReport.csv',
-]
-
-function findInput(): string {
-  const cliArg = process.argv[2]
-  if (cliArg) return resolve(cliArg)
-  for (const candidate of CANDIDATES) {
-    const full = resolve(candidate)
-    if (existsSync(full)) return full
-  }
-  throw new Error(
-    `No se encontró el fichero de muestra. Pasa la ruta como argumento o copia el DividendReport a una de: ${CANDIDATES.join(', ')}`,
-  )
-}
+import { findSample } from './find-sample'
 
 function isDividend(e: StatementEvent): e is DividendEvent {
   return e.kind === 'dividend'
@@ -41,7 +23,7 @@ function fmt(n: number): string {
   return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-const path = findInput()
+const path = findSample(/DividendReport.*\.csv$/i, 'un DividendReport.csv')
 console.log(`→ Parseando: ${path}\n`)
 const text = readFileSync(path, 'utf8')
 const doc = parseIbkrDividendReport(text)

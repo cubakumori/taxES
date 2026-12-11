@@ -108,9 +108,20 @@ export function parseIbkrDividendReport(csvText: string): StatementDocument {
   }
   const acc = rowToRecord(accountDataRow, accountSection.header)
 
+  // Todos los importes en euros de este parser salen de las columnas
+  // `…InBase` del informe, es decir, de la divisa base de la cuenta. Con una
+  // base distinta de EUR esos importes serían dólares (o libras…) etiquetados
+  // como euros, sin ningún síntoma visible. Preferimos no cargar el archivo.
+  const baseCurrency = (acc.BaseCurrency || 'EUR').trim().toUpperCase()
+  if (baseCurrency !== 'EUR') {
+    throw new Error(
+      `Este DividendReport es de una cuenta con divisa base ${baseCurrency}. Por ahora taxES solo admite cuentas IBKR con divisa base EUR: los importes «en divisa base» del informe se tomarían como euros y el resultado sería incorrecto.`,
+    )
+  }
+
   const accountInfo: AccountInfo = {
     accountId: acc.AccountNumber ? redactAccountId(acc.AccountNumber) : undefined,
-    baseCurrency: acc.BaseCurrency || 'EUR',
+    baseCurrency,
     periodFrom: '',
     periodTo: '',
     broker: 'IBKR',

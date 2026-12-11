@@ -19,13 +19,18 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 ## FX
 
 - [ ] Fuente alternativa para divisas no publicadas por el BCE (TWD en el caso real del autor, tasas del broker derivadas del DividendReport, etc.)
-- [ ] Soporte para cuentas IBKR con divisa base distinta a EUR
+- [ ] Soporte para cuentas IBKR con divisa base distinta a EUR (hoy el DividendReport de esas cuentas se rechaza con un error claro)
+- [ ] Permitir introducir a mano el tipo de cambio de las operaciones marcadas como «sin tipo de cambio» (hoy quedan fuera de los totales y hay que calcularlas aparte)
 
 ## Próximos ejercicios
 
 - [ ] `rules_IRPF_2024.ts` / `rules_IRPF_2026.ts` cuando haya necesidad real (el motor ya está versionado, la estructura permite duplicar)
-- [ ] Selección automática del motor por `doc.taxYear` (hoy está hardcoded a 2025)
+- [ ] Selección automática del motor por `doc.taxYear` (hoy está hardcoded a 2025; se muestra el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio)
 - [ ] Validar casillas vigentes contra Manual AEAT cada ejercicio
+
+## Motor fiscal
+
+- [ ] **Regla anti-elusión**: aplicar el diferimiento de la pérdida (hoy solo se avisa) y afinar la ventana por mercado de cotización: los 2 meses valen para cualquier mercado regulado de la UE, y hoy se aplican solo a ISIN españoles (el resto usa 1 año, que peca de conservador)
 
 ## UX / polish
 
@@ -35,9 +40,8 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 - [ ] **Tauri bundles**: binarios nativos (.dmg / .exe / .AppImage) si aparece demanda real
 - [ ] Tema y diseño refinados antes de un lanzamiento amplio
 
-## Lanzamiento público (cuando decidas publicar el repo)
+## Lanzamiento público
 
-- [ ] Hacer público el repo en GitHub
 - [x] ~~Deploy a un dominio~~ — desplegado en Cloudflare Pages (`taxes-2ut.pages.dev`). Hosting estático con `public/_headers` (CSP) y `public/_redirects` (SPA fallback). Auto-deploy en cada push a `main`. Falta dominio propio si se quiere `taxes.<algo>`
 - [ ] Actualizar enlace al repo en `About.vue` y añadir badge de CI al README
 - [ ] Captar 5-10 beta testers con carteras IBKR para cazar edge cases en extractos distintos

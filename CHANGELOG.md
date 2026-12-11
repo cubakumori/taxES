@@ -8,6 +8,111 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+Correcciones de una revisión completa de seguridad y de código (12 hallazgos), más un fallo de persistencia descubierto al verificarlas.
+
+### Seguridad — El servidor escucha solo en la máquina local
+
+`server.ts` hacía `app.listen(PORT)` en todas las interfaces. En `npm run dev` eso exponía a la red local la raíz del proyecto que sirve Vite, incluida `samples/` con extractos reales del desarrollador, y el websocket de HMR en el puerto 24678.
+
+- Nueva variable `HOST`, por defecto `127.0.0.1` tanto en dev como en producción. El HMR de Vite comparte el servidor HTTP en vez de abrir su propio puerto
+- `vite.config.ts`: `server.fs.deny` añade `**/samples/**` como defensa adicional
+- `.env.example` documenta `HOST`
+- **Cambio de comportamiento para self-host**: detrás de un proxy inverso en otra máquina o dentro de un contenedor hay que arrancar con `HOST=0.0.0.0`. Nunca con `npm run dev`
+
+### Seguridad — Número de cuenta real fuera del repositorio
+
+Los scripts de desarrollo llevaban escritos nombres de archivo con un número de cuenta IBKR real. Ya no hay nombres fijos: `scripts/find-sample.ts` (nuevo) localiza el primer archivo de `samples/` que encaje con el patrón de cada script (`parse:sample`, `parse:activity`, `render:irpf`), o usa la ruta pasada como argumento. El historial de git se reescribió para eliminar el identificador de los commits anteriores.
+
+### Fix — Backups cifrados de versiones anteriores vuelven a abrirse
+
+La 1.1.1 añadió AAD al cifrado sin cambiar la versión del formato: cualquier backup creado con 1.1.0 o anterior fallaba al descifrar con «passphrase incorrecta», y el diálogo exigía 12 caracteres también al importar, de modo que un backup antiguo con passphrase más corta ni siquiera podía intentarse.
+
+- `src/lib/crypto/envelope.ts`: nuevo formato **v2** (el AAD incluye la versión). Al importar se leen los tres formatos existentes: v2, v1 con AAD (1.1.1) y v1 sin AAD (≤ 1.1.0)
+- Validación estructural del envelope antes de derivar la clave, con errores propios en español (`InvalidEnvelopeError`) en lugar de excepciones crudas del motor: campos, base64, longitud del IV, y un máximo de 10 M de iteraciones para que un archivo manipulado no bloquee la pestaña. Un backup de una versión futura se rechaza con un mensaje que lo dice
+- `PassphraseDialog.vue`: el mínimo de 12 caracteres solo se aplica al exportar
+- Tests de regresión con un backup de cada formato antiguo: sin AAD (como los de ≤ 1.1.0) y v1 con AAD (generado con el código de 1.1.1)
+
+### Seguridad — Dependencias
+
+- Eliminadas `axios`, `vee-validate` y `@vee-validate/zod`: no se usaban en ningún punto del código
+- `zod` 3 → 4; `express` 4.22.3, `vite` 7.3.8, `vitest` 4.1.12, `vue-tsc` 3
+- `npm audit`: de 13 vulnerabilidades en dependencias de producción a 0
+
+### Infra — CI real, refresco automático de tipos BCE y ajustes del repositorio
+
+- `.github/workflows/ci.yml` (nuevo): el CI estaba documentado en README, CONTRIBUTING y CLAUDE.md, pero el fichero nunca llegó al repositorio. `typecheck + test + build` en cada push y PR a `main`, con permisos de solo lectura
+- `.github/workflows/fx-update.yml` (nuevo): cada lunes descarga los tipos del BCE, pasa `typecheck + test + build` y commitea `src/lib/fx/bce-rates.json` si ha cambiado (también lanzable a mano). El commit a `main` dispara el despliegue
+- `scripts/update-bce-rates.ts`: se niega a sobrescribir el JSON si la descarga parece truncada (menos fechas, última fecha anterior o divisas que desaparecen) y no toca el archivo si no hay cambios
+- GitHub: activadas las alertas de Dependabot, las actualizaciones de seguridad automáticas, el escaneo de secretos y la protección de push
+
+### Seguridad — Exports CSV sin inyección de fórmulas
+
+`src/lib/export/csv.ts`: las celdas de texto que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno de carro se prefijan con un apóstrofo para que Excel, LibreOffice y Google Sheets no las ejecuten como fórmula. Los nombres y símbolos de instrumento vienen de archivos externos (el extracto o una sesión importada). Los números, incluidos los negativos, quedan intactos.
+
+### Seguridad — Importación de sesiones validada y con confirmación
+
+Importar un JSON de sesión solo comprobaba la forma exterior (`events: unknown[]`). Un archivo malformado se aceptaba, se guardaba solo y podía dejar la app en blanco en cada arranque; además, importar pisaba sin preguntar la sesión guardada del mismo ejercicio y cuenta.
+
+- `src/lib/parser/schema.ts` (nuevo): validación de `StatementDocument` evento a evento. Tolera campos desconocidos (compatibilidad hacia delante) y rechaza tipos incorrectos indicando el campo en español, p. ej. `events[12].gross.eur: se esperaba número`. Una comprobación en compilación mantiene el esquema alineado con los tipos del parser
+- `src/stores/session.ts`: la importación va en dos pasos (`readSessionImport` / `decryptSessionImport` → `commitSessionImport`). Un archivo inválido o una passphrase incorrecta ya no alteran la sesión abierta ni el estado de la app
+- `SessionSelector.vue`: diálogo «Sustituir sesión guardada» cuando la importación pisaría una sesión existente; el límite de 20 MB se comprueba antes de leer el archivo
+- Red de seguridad: si el motor lanza con los datos de la sesión activa, `Home.vue` muestra un panel con el error y una salida, en vez de quedarse en blanco
+
+### Fix — Las sesiones no se guardaban en IndexedDB
+
+Los documentos vivían en `ref()`, que los envuelve en proxies reactivos; IndexedDB no puede clonar un proxy y el guardado fallaba con `DataCloneError`. Como la lista de sesiones se actualiza de forma optimista, la sesión aparecía como guardada, pero no sobrevivía a una recarga, y el FIFO multi-año solo funcionaba mientras no se cerrara la pestaña.
+
+- `src/stores/session.ts`: `dividendDoc`, `activityDoc` y `savedSessions` pasan a `shallowRef` (se sustituyen enteros, nunca se mutan), con `toRaw` al persistir
+- `src/stores/session.test.ts` (nuevo): tests del store con un doble de IndexedDB que clona como el real. Cubren guardado, recarga, base FIFO de años anteriores, importación y la red de seguridad
+
+### Seguridad — Cabeceras iguales en los dos canales de despliegue
+
+- `public/_headers`: añadidas `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy` (Express ya las enviaba vía helmet)
+- `server.ts`: añadida `Permissions-Policy` (ya estaba en `_headers`). Los assets con hash se sirven como inmutables durante un año y un asset inexistente responde 404 en vez del `index.html`
+
+### Fix — Plusvalías: una venta sin tipo de cambio ya no produce cifras falsas
+
+Si no había tipo del BCE para una operación en divisa (el histórico incluido acababa en abril de 2026), el importe en euros quedaba en 0 con un aviso de nivel `info` que el resumen no mostraba. Una venta en USD aparecía con valor de transmisión 0 € y una pérdida ficticia igual al coste; una compra sin tipo inflaba la ganancia.
+
+- `src/lib/parser/types.ts`: `isFxMissing()` distingue un importe no convertido de un cero real
+- `src/lib/rules/fifo.ts`: las ventas afectadas (por la venta o por alguna de sus compras) se marcan con `hasMissingFx`, **quedan fuera de los totales** y generan un aviso de nivel `error`. Nuevo campo `rowsExcludedMissingFx` en el resumen
+- El resumen, la guía de Renta Web y la vista de impresión muestran «Totales incompletos» y la fila con «—» en lugar de importes; el CSV de plusvalías añade la columna «Sin tipo de cambio» y deja vacías las celdas de importe
+- Los avisos del parser sobre tipos de cambio suben a `warn`, indican el rango de fechas cubierto, cuentan movimientos (no importes) y se propagan al resumen
+- Tipos BCE refrescados hasta el 2026-12-10
+
+### Fix — Regla anti-elusión: detección corregida en los dos sentidos
+
+La detección solo miraba compras anteriores a la venta, y lo hacía mal:
+
+- **No veía la recompra posterior**, que es el caso típico (vender con pérdida y recomprar a los pocos días). Ahora se conocen de antemano todas las compras del valor, y los extractos de ejercicios posteriores de la misma cuenta se usan para ver recompras de enero (`laterDocs`; no tributan ni alteran el coste)
+- **Marcaba la venta íntegra de una posición** comprada dentro de la ventana aunque no hubiera recompra. Ahora una compra anterior solo cuenta si esos títulos siguen en cartera tras la venta
+- El aviso explica cuál de los dos motivos se ha detectado. El motor sigue sin aplicar el diferimiento: solo avisa
+
+### Fix — Avisos de ejercicio distinto de 2025 y de divisa base distinta de EUR
+
+- `rules_IRPF_2025.ts`: aviso `rules-year-mismatch` cuando el extracto no es de 2025. Es el único motor que existe y se aplicaba a cualquier ejercicio sin decirlo
+- `dividend-report.ts`: un DividendReport de una cuenta con divisa base distinta de EUR se rechaza con un error claro. Antes sus importes «en divisa base» se trataban como euros
+
+### Rendimiento — Bundle inicial de 880 kB a 272 kB
+
+El histórico de tipos BCE (unos 700 kB) iba en el bundle de entrada. Ahora el parser del Informe de Actividad, que es quien lo usa, se carga bajo demanda al subir ese informe. Bundle inicial: 880 kB → 272 kB (233 → 93 kB gzip). El store importa los módulos del parser por fichero y no por el barrel `@lib/parser`, que lo arrastraría de vuelta.
+
+### UX — Sesión sin nada que resumir
+
+`Home.vue`: una sesión cargada sin dividendos ni ventas (por ejemplo, un DividendReport sin eventos tributables) vuelve a la zona de carga en vez de dejar la página vacía.
+
+### Docs
+
+- `Concepts.vue`: «Divisas y tipo de cambio» explica qué tipo se usa en dividendos y en operaciones, qué ocurre cuando falta el tipo y que solo se admiten cuentas con base EUR; «Regla anti-elusión» describe qué marca exactamente la app
+- `README.md`, `CONTRIBUTING.md`, `CLAUDE.md` y `samples/README.md` alineados con todo lo anterior (CI, `HOST`, formatos del backup, carga diferida de los tipos BCE, scripts de `samples/`)
+- `ROADMAP.md`: añadidos el diferimiento automático de la regla anti-elusión y la introducción manual de tipos de cambio; retirado «hacer público el repo»
+- Versiones internas: motor `IRPF_2025_v0.3.0`, FIFO `FIFO_v0.2.0`
+
+### Tests
+
+De 94 a 175 tests. Nuevos: validación de sesiones importadas, store (persistencia e importación), formatos de backup antiguos y envelopes malformados, inyección de fórmulas en CSV, anti-elusión, ventas sin tipo de cambio, divisa base y ejercicio distinto de 2025.
+
+
 ### Infra — Despliegue público en Cloudflare Pages
 
 taxES está vivo en **<https://taxes-2ut.pages.dev>**. Hosting estático sin backend, auto-deploy en cada push a `main` desde el repo de GitHub. La app funciona sin servidor: el Express de `server.ts` queda como opción para self-host.
@@ -35,7 +140,7 @@ Cambiada a `/ibkr/` (anclada). Los 8 ficheros añadidos al repo en el mismo comm
 
 ## [1.1.1] — 2026-05-05
 
-Pulido de seguridad, código y UX a partir de una revisión completa. Sin cambios en el motor fiscal: las cifras IRPF que produce la app son idénticas a las de 1.1.0 con los mismos extractos de entrada. Compatible con backups cifrados creados por versiones previas.
+Pulido de seguridad, código y UX a partir de una revisión completa. Sin cambios en el motor fiscal: las cifras IRPF que produce la app son idénticas a las de 1.1.0 con los mismos extractos de entrada. Compatible con backups cifrados creados por versiones previas. *(Errata: no lo era. El AAD se añadió sin versionar el formato y los backups de 1.1.0 o anteriores dejaron de abrirse; corregido en la versión siguiente, ver «Backups cifrados de versiones anteriores vuelven a abrirse».)*
 
 ### Seguridad — Cabeceras HTTP estrictas en producción (helmet + CSP)
 

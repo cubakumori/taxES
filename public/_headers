@@ -15,6 +15,8 @@
   Referrer-Policy: no-referrer
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
 
 # Los assets generados por Vite (`/assets/<hash>.js|.css|...`) llevan hash en
 # el nombre, así que son seguros de cachear inmutables durante un año.

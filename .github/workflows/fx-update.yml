@@ -1,0 +1,70 @@
+# Refresco semanal de los tipos de cambio del BCE (`src/lib/fx/bce-rates.json`).
+#
+# El histórico va dentro del bundle: sin refrescarlo, cualquier operación en
+# divisa posterior a la última fecha incluida se queda sin contravalor en euros
+# (la app lo marca como «sin tipo de cambio», pero no puede calcularlo).
+#
+# El commit a `main` dispara el despliegue en Cloudflare Pages. Antes de
+# commitear se ejecuta la batería completa (typecheck + tests + build), y el
+# propio script se niega a escribir si la descarga parece truncada.
+#
+# Para desactivarlo: Actions → «Tipos BCE» → Disable workflow.
+
+name: Tipos BCE
+
+on:
+  schedule:
+    # Lunes 05:17 UTC (minuto no redondo para evitar los picos de la hora en punto).
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+# Único workflow con escritura: solo para commitear el JSON refrescado.
+permissions:
+  contents: write
+
+concurrency:
+  group: fx-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: descarga · verifica · commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run fx:update
+
+      - name: ¿Han cambiado los tipos?
+        id: diff
+        run: |
+          if git diff --quiet -- src/lib/fx/bce-rates.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Sin cambios: nada que commitear."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verifica antes de commitear
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Commit y push
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          last=$(node -e "const r=require('./src/lib/fx/bce-rates.json').rates;console.log(Object.keys(r).sort().pop())")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/fx/bce-rates.json
+          git commit -m "actualiza tipos de cambio BCE (hasta ${last})"
+          git push

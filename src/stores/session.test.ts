@@ -1,0 +1,230 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  ACTIVITY_STATEMENT_WITH_BUYS_2024,
+  ACTIVITY_STATEMENT_WITH_SELLS_2025,
+  DIVIDEND_REPORT_BASIC_2025,
+} from '@lib/__fixtures__'
+import { WrongPassphraseError } from '@lib/crypto/envelope'
+import type { StoredSession } from '@lib/storage/sessions'
+import { useSessionStore } from './session'
+
+/**
+ * IndexedDB simulado en memoria. Lo importante es `structuredClone`: es el
+ * mismo algoritmo con el que IndexedDB copia lo que se le entrega, y rechaza
+ * los Proxy reactivos de Vue con `DataCloneError`. Un doble que guardara la
+ * referencia sin clonar no habría detectado que las sesiones no se guardaban.
+ */
+const fakeDb = vi.hoisted(() => ({
+  sessions: new Map<string, unknown>(),
+  active: null as string | null,
+}))
+
+vi.mock('@lib/storage/sessions', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@lib/storage/sessions')>()
+  return {
+    ...original,
+    saveSession: async (s: StoredSession) => {
+      fakeDb.sessions.set(s.id, structuredClone(s))
+    },
+    loadSession: async (id: string) => {
+      const s = fakeDb.sessions.get(id)
+      return s ? structuredClone(s) : null
+    },
+    listSessions: async () =>
+      [...fakeDb.sessions.values()].map((s) => structuredClone(s)),
+    deleteSession: async (id: string) => {
+      fakeDb.sessions.delete(id)
+    },
+    getActiveSessionId: async () => fakeDb.active,
+    setActiveSessionId: async (id: string | null) => {
+      fakeDb.active = id
+    },
+    migrateFromLocalStorage: async () => 0,
+  }
+})
+
+const SESSION_2024 = '2024-U…234'
+const SESSION_2025 = '2025-U…234'
+const TEST_PASSPHRASE = 'clave-de-prueba-01'
+
+const csvFile = (text: string, name = 'extracto.csv'): File =>
+  new File([text], name, { type: 'text/csv' })
+
+/** Espera a que el auto-guardado (watch asíncrono) haya escrito la sesión. */
+const waitForSaved = (id: string): Promise<void> =>
+  vi.waitFor(() => {
+    expect(fakeDb.sessions.has(id)).toBe(true)
+    expect(fakeDb.active).toBe(id)
+  })
+
+function freshStore() {
+  setActivePinia(createPinia())
+  return useSessionStore()
+}
+
+beforeEach(() => {
+  fakeDb.sessions.clear()
+  fakeDb.active = null
+  vi.restoreAllMocks()
+})
+
+describe('session store — persistencia', () => {
+  it('guarda la sesión tras cargar un extracto y la recupera al reiniciar', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_SELLS_2025))
+    expect(store.errorMessage).toBeNull()
+    await waitForSaved(SESSION_2025)
+    // Si el documento llegara a IndexedDB envuelto en un Proxy reactivo, el
+    // guardado fallaría con DataCloneError y solo se vería en la consola.
+    expect(errors).not.toHaveBeenCalled()
+
+    const reloaded = freshStore()
+    await reloaded.init()
+    expect(reloaded.status).toBe('ready')
+    expect(reloaded.activeSessionId).toBe(SESSION_2025)
+    expect(reloaded.activityDoc?.events.length).toBe(store.activityDoc?.events.length)
+    expect(reloaded.savedSessions.map((s) => s.id)).toEqual([SESSION_2025])
+  })
+
+  it('una sesión restaurada se puede volver a guardar (añadir el segundo archivo)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const first = freshStore()
+    await first.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_SELLS_2025))
+    await waitForSaved(SESSION_2025)
+
+    const store = freshStore()
+    await store.init()
+    await store.loadFile(csvFile(DIVIDEND_REPORT_BASIC_2025))
+    await vi.waitFor(() => {
+      const saved = fakeDb.sessions.get(SESSION_2025) as StoredSession
+      expect(saved.dividendDoc).not.toBeNull()
+      expect(saved.activityDoc).not.toBeNull()
+    })
+    expect(errors).not.toHaveBeenCalled()
+  })
+
+  it('usa los extractos de años anteriores de la misma cuenta como base FIFO', async () => {
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_BUYS_2024))
+    await waitForSaved(SESSION_2024)
+    await store.newSession()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_SELLS_2025))
+    await waitForSaved(SESSION_2025)
+
+    const eng = store.summary?.plusvalias?.rows.find((r) => r.symbol === 'ENG')
+    expect(eng?.acquisitionFrom).toBe('2024-03-10')
+    expect(eng?.hasIncompleteBasis).toBe(false)
+
+    // Cambiar a la sesión antigua y volver no rompe el guardado.
+    await store.switchSession(SESSION_2024)
+    expect(store.currentTaxYear).toBe(2024)
+    await store.switchSession(SESSION_2025)
+    expect(store.summary?.plusvalias?.rows.length).toBeGreaterThan(0)
+  })
+})
+
+describe('session store — importación', () => {
+  async function storeWithSession() {
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_SELLS_2025))
+    await waitForSaved(SESSION_2025)
+    store.showSummary()
+    return store
+  }
+
+  it('avisa de que importar sustituiría una sesión guardada, sin aplicarla todavía', async () => {
+    const store = await storeWithSession()
+    const json = store.exportSessionJson()
+    const before = store.activityDoc
+
+    const candidate = store.readSessionImport(json)
+    expect(candidate.label).toBe('Renta 2025 · U…234')
+    expect(candidate.replaces?.id).toBe(SESSION_2025)
+    expect(store.activityDoc).toBe(before)
+
+    store.commitSessionImport(candidate)
+    expect(store.activityDoc).not.toBe(before)
+    expect(store.status).toBe('ready')
+  })
+
+  it('una sesión nueva (otro ejercicio) no pide sustituir nada', async () => {
+    const other = freshStore()
+    await other.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_BUYS_2024))
+    const json2024 = other.exportSessionJson()
+
+    fakeDb.sessions.clear()
+    fakeDb.active = null
+    const store = await storeWithSession()
+    expect(store.readSessionImport(json2024).replaces).toBeNull()
+  })
+
+  it.each([
+    ['texto que no es JSON', 'esto no es json', /JSON válido/],
+    ['JSON ajeno a taxES', JSON.stringify({ hola: 1 }), /no reconocido/],
+  ])('rechaza %s sin tocar la sesión abierta', async (_label, text, messageRe) => {
+    const store = await storeWithSession()
+    expect(() => store.readSessionImport(text)).toThrow(messageRe)
+    expect(store.status).toBe('ready')
+    expect(store.errorMessage).toBeNull()
+  })
+
+  it('rechaza un export con un evento malformado e indica dónde está', async () => {
+    const store = await storeWithSession()
+    const data = JSON.parse(store.exportSessionJson())
+    data.activityDoc.events[2].gross.eur = 'mil'
+    expect(() => store.readSessionImport(JSON.stringify(data))).toThrow(
+      /activityDoc.*events\[2\]\.gross\.eur/,
+    )
+    expect(store.status).toBe('ready')
+  })
+
+  it('rechaza un export sin ningún extracto', async () => {
+    const store = await storeWithSession()
+    const data = JSON.parse(store.exportSessionJson())
+    data.activityDoc = null
+    data.dividendDoc = null
+    expect(() => store.readSessionImport(JSON.stringify(data))).toThrow(
+      /no contiene ningún extracto/,
+    )
+  })
+
+  it('backup cifrado: ida y vuelta, y passphrase incorrecta sin efectos', async () => {
+    const store = await storeWithSession()
+    const encrypted = await store.exportSessionEncrypted(TEST_PASSPHRASE)
+    expect(store.detectImportKind(encrypted)).toBe('encrypted')
+
+    await expect(
+      store.decryptSessionImport(encrypted, 'otra-passphrase'),
+    ).rejects.toBeInstanceOf(WrongPassphraseError)
+    expect(store.status).toBe('ready')
+    expect(store.errorMessage).toBeNull()
+
+    const candidate = await store.decryptSessionImport(encrypted, TEST_PASSPHRASE)
+    expect(candidate.replaces?.id).toBe(SESSION_2025)
+    expect(candidate.payload.activityDoc?.events.length).toBe(
+      store.activityDoc?.events.length,
+    )
+  })
+})
+
+describe('session store — red de seguridad del cálculo', () => {
+  it('si el motor lanza con los datos de la sesión, expone computeError en vez de romper', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_SELLS_2025))
+    expect(store.computeError).toBeNull()
+
+    // Datos corruptos que se saltan la validación (p. ej. una sesión guardada
+    // por una versión anterior): una operación sin instrumento.
+    const candidate = store.readSessionImport(store.exportSessionJson())
+    const trade = candidate.payload.activityDoc!.events.find((e) => e.kind === 'trade')!
+    ;(trade as unknown as { instrument: unknown }).instrument = null
+    store.commitSessionImport(candidate)
+
+    expect(store.summary).toBeNull()
+    expect(store.computeError).toEqual(expect.any(String))
+    expect(errors).toHaveBeenCalled()
+  })
+})

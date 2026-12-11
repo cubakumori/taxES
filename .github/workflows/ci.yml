@@ -1,0 +1,41 @@
+# Integración continua: lo mismo que ejecuta Cloudflare Pages al desplegar
+# (`npm run build` = typecheck + bundle), más la suite de tests.
+#
+# Corre sobre el árbol de git, no sobre el disco del desarrollador: caza los
+# fallos que en local pasan desapercibidos (p. ej. ficheros que existen en
+# disco pero están ignorados por .gitignore).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# El workflow solo lee el repo: sin permisos de escritura ni secretos.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: typecheck · test · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # Misma versión mayor que NODE_VERSION en Cloudflare Pages.
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

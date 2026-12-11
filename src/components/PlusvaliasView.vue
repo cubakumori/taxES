@@ -15,7 +15,15 @@ const hasAntiElusion = computed(() =>
   props.plusvalias.rows.some((r) => r.antiElusionFlag),
 )
 
+const excludedMissingFx = computed(() => props.plusvalias.rowsExcludedMissingFx)
+
+/** Importe en euros de una fila, o «—» si no se pudo calcular. */
+function eurOrDash(r: IrpfGainLossRow, amount: number): string {
+  return r.hasMissingFx ? '—' : formatEur(amount)
+}
+
 function rowClasses(r: IrpfGainLossRow): string {
+  if (r.hasMissingFx) return 'bg-red-50/60'
   if (r.hasIncompleteBasis) return 'bg-red-50/40'
   if (r.antiElusionFlag) return 'bg-amber-50/40'
   return ''
@@ -94,6 +102,27 @@ function holdingWindow(r: IrpfGainLossRow): string {
     </div>
 
     <div
+      v-if="excludedMissingFx > 0"
+      class="mt-4 flex items-start gap-3 bg-red-50 border border-red-300 rounded-lg p-3"
+      role="alert"
+    >
+      <AlertTriangle class="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+      <div class="text-sm">
+        <div class="font-medium text-red-900">
+          Totales incompletos: {{ excludedMissingFx }}
+          {{ excludedMissingFx === 1 ? 'venta' : 'ventas' }} sin tipo de cambio
+        </div>
+        <div class="text-red-800 mt-0.5">
+          No hay tipo de cambio del BCE para la fecha de esas ventas o de las compras que
+          las respaldan, así que su resultado en euros no se puede calcular.
+          <strong>No están sumadas en los totales de arriba.</strong> Aparecen marcadas
+          como <span class="font-mono">sin tipo de cambio</span> en el detalle: calcúlalas
+          a mano con el tipo oficial del día antes de declarar.
+        </div>
+      </div>
+    </div>
+
+    <div
       v-if="hasIncomplete"
       class="mt-4 flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg p-3"
     >
@@ -117,9 +146,12 @@ function holdingWindow(r: IrpfGainLossRow): string {
       <div class="text-sm">
         <div class="font-medium text-amber-900">Posible regla anti-elusión</div>
         <div class="text-amber-800 mt-0.5">
-          En alguna fila marcada con <span class="font-mono">anti-elusión</span> se detectó
-          recompra del mismo ISIN en ventana corta (2 meses mercado español, 1 año resto).
-          La AEAT difiere esa pérdida hasta que se vendan los títulos recomprados. Esta
+          En alguna fila marcada con <span class="font-mono">anti-elusión</span> hay una
+          pérdida y, además, una recompra del mismo ISIN después de la venta o títulos
+          comprados poco antes que siguen en cartera (ventana de 2 meses para valores
+          españoles, 1 año para el resto). La AEAT difiere esa pérdida hasta que se vendan
+          esos títulos. Solo se ven las compras de los extractos cargados: una recompra en
+          el ejercicio siguiente no aparece hasta que subas ese extracto. Esta
           herramienta <strong>no aplica el diferimiento automáticamente</strong>; revísalo con
           un asesor.
         </div>
@@ -170,18 +202,25 @@ function holdingWindow(r: IrpfGainLossRow): string {
               </td>
               <td class="text-right pr-4 tabular-nums">{{ r.quantity }}</td>
               <td class="text-right pr-4 tabular-nums">
-                {{ formatEur(r.saleProceedsEur) }}
+                {{ eurOrDash(r, r.saleProceedsEur) }}
               </td>
               <td class="text-right pr-4 tabular-nums">
-                {{ formatEur(r.acquisitionCostEur) }}
+                {{ eurOrDash(r, r.acquisitionCostEur) }}
               </td>
               <td class="text-right pr-4 tabular-nums" :class="gainLossClass(r.gainLossEur)">
-                {{ formatEur(r.gainLossEur) }}
+                {{ eurOrDash(r, r.gainLossEur) }}
               </td>
               <td class="pr-4 text-xs text-slate-500 font-mono tabular-nums hidden md:table-cell">
                 {{ holdingWindow(r) }}
               </td>
               <td class="py-2 whitespace-nowrap text-xs">
+                <span
+                  v-if="r.hasMissingFx"
+                  class="inline-flex items-center gap-1 text-red-700 bg-red-100 px-2 py-0.5 rounded-full mr-1"
+                  title="Sin tipo de cambio BCE: resultado no calculado y fuera de los totales"
+                >
+                  <AlertTriangle class="w-3 h-3" /> sin tipo de cambio
+                </span>
                 <span
                   v-if="r.hasIncompleteBasis"
                   class="inline-flex items-center gap-1 text-red-700 bg-red-100 px-2 py-0.5 rounded-full mr-1"
@@ -192,7 +231,7 @@ function holdingWindow(r: IrpfGainLossRow): string {
                 <span
                   v-if="r.antiElusionFlag"
                   class="inline-flex items-center gap-1 text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full"
-                  title="Posible regla anti-elusión: recompra del mismo ISIN en ventana corta"
+                  title="Posible regla anti-elusión: pérdida con recompra posterior o con títulos comprados poco antes aún en cartera"
                 >
                   <Info class="w-3 h-3" /> anti-elusión
                 </span>

@@ -1,5 +1,6 @@
 import express from 'express'
 import helmet from 'helmet'
+import { createServer as createHttpServer } from 'http'
 import { fileURLToPath } from 'url'
 import { dirname, resolve } from 'path'
 import { api } from './api/index'
@@ -15,8 +16,22 @@ if (!Number.isInteger(parsedPort) || parsedPort <= 0 || parsedPort > 65535) {
 const PORT = parsedPort
 const isDev = process.env.NODE_ENV !== 'production'
 
+// Interfaz de escucha. Por defecto SOLO loopback: en dev, Vite sirve la raíz
+// del proyecto tal cual (código fuente y cualquier fichero que haya dentro,
+// incluidos los extractos reales de `samples/`), así que escuchar en todas las
+// interfaces los dejaría descargables desde la red local. Para self-host tras
+// un proxy en otra máquina o dentro de un contenedor, exportar HOST=0.0.0.0
+// de forma explícita.
+const HOST = process.env.HOST?.trim() || '127.0.0.1'
+const isLoopback = HOST === '127.0.0.1' || HOST === '::1' || HOST === 'localhost'
+
+// Mantener sincronizado con `public/_headers` (canal Cloudflare Pages).
+const PERMISSIONS_POLICY =
+  'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=()'
+
 async function start() {
   const app = express()
+  const httpServer = createHttpServer(app)
 
   // En producción servimos el SPA estático y solo /api/health (sin cuerpo).
   // CSP estricta: la app no carga assets de terceros ni hace fetch fuera de
@@ -51,6 +66,12 @@ async function start() {
         xFrameOptions: { action: 'deny' },
       }),
     )
+    // helmet no gestiona Permissions-Policy; la añadimos a mano para igualar
+    // lo que entrega `public/_headers`.
+    app.use((_req, res, next) => {
+      res.setHeader('Permissions-Policy', PERMISSIONS_POLICY)
+      next()
+    })
   }
 
   // /api/health es GET y no consume cuerpo. No registramos express.json para
@@ -60,20 +81,57 @@ async function start() {
   if (isDev) {
     const { createServer } = await import('vite')
     const vite = await createServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        // El WebSocket de HMR comparte nuestro servidor HTTP. Sin esto, Vite
+        // abre uno propio en el puerto 24678 escuchando en todas las
+        // interfaces, saltándose HOST.
+        hmr: { server: httpServer },
+      },
       appType: 'spa',
     })
     app.use(vite.middlewares)
   } else {
     const distPath = resolve(__dirname, 'dist')
+    // Los assets de Vite llevan hash en el nombre: cacheables como inmutables
+    // durante un año (igual que la regla `/assets/*` de `public/_headers`).
+    // Un asset inexistente (p. ej. un chunk de un despliegue anterior pedido
+    // por una pestaña que quedó abierta) responde 404 aquí mismo en vez de
+    // caer al `index.html` del fallback SPA, que el navegador intentaría
+    // ejecutar como JavaScript.
+    app.use(
+      '/assets',
+      express.static(resolve(distPath, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+      }),
+      (_req, res) => {
+        res.status(404).type('text/plain').send('Not found')
+      },
+    )
     app.use(express.static(distPath))
     app.get('*', (_req, res) => {
       res.sendFile(resolve(distPath, 'index.html'))
     })
   }
 
-  app.listen(PORT, () => {
-    console.log(`▲ taxES listo en http://localhost:${PORT}  (${isDev ? 'dev' : 'prod'})`)
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`El puerto ${PORT} ya está en uso en ${HOST}. Cierra el otro proceso o cambia PORT.`)
+    } else {
+      console.error('Error del servidor HTTP:', err)
+    }
+    process.exit(1)
+  })
+
+  httpServer.listen(PORT, HOST, () => {
+    const shownHost = isLoopback ? 'localhost' : HOST
+    console.log(`▲ taxES listo en http://${shownHost}:${PORT}  (${isDev ? 'dev' : 'prod'})`)
+    if (isDev && !isLoopback) {
+      console.warn(
+        `⚠ HOST=${HOST} en modo dev: el código fuente del proyecto queda accesible desde la red. Úsalo solo en redes de confianza.`,
+      )
+    }
   })
 }
 

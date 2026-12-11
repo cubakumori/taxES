@@ -4,13 +4,18 @@
  *
  * Fuente: https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip
  * Formato ECB: `1 EUR = X <currency>` (para convertir X a EUR, dividir entre
- * el rate). Actualizar cuando convenga; el JSON es data estática y se comitea.
+ * el rate). El JSON es data estática y se comitea; lo refresca cada semana el
+ * workflow `.github/workflows/fx-update.yml`.
+ *
+ * Como se ejecuta sin supervisión, el script se niega a sobrescribir el JSON
+ * si la descarga parece truncada (menos fechas, última fecha anterior o
+ * divisas que desaparecen) y no toca el archivo si los tipos no han cambiado.
  *
  * Uso: `npm run fx:update`
  */
 
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -50,6 +55,59 @@ interface Bundle {
   updatedAt: string
   currencies: string[]
   rates: Record<string, Record<string, number>>
+}
+
+function readExisting(): Bundle | null {
+  try {
+    return JSON.parse(readFileSync(OUTPUT, 'utf8')) as Bundle
+  } catch {
+    return null
+  }
+}
+
+/** Serialización canónica (claves ordenadas) para comparar dos históricos. */
+function canonical(rates: Bundle['rates']): string {
+  return JSON.stringify(
+    Object.keys(rates)
+      .sort()
+      .map((date) => [
+        date,
+        Object.keys(rates[date])
+          .sort()
+          .map((code) => [code, rates[date][code]]),
+      ]),
+  )
+}
+
+/**
+ * Lanza si el histórico descargado es peor que el que ya tenemos: una descarga
+ * truncada dejaría operaciones sin tipo de cambio de forma silenciosa.
+ */
+function assertNotWorse(
+  existing: Bundle,
+  rates: Bundle['rates'],
+  codes: readonly string[],
+): void {
+  const oldDates = Object.keys(existing.rates).sort()
+  const newDates = Object.keys(rates).sort()
+  const oldLast = oldDates[oldDates.length - 1] ?? ''
+  const newLast = newDates[newDates.length - 1] ?? ''
+  if (newDates.length < oldDates.length) {
+    throw new Error(
+      `Descarga sospechosa: ${newDates.length} fechas frente a las ${oldDates.length} actuales. No se sobrescribe.`,
+    )
+  }
+  if (newLast < oldLast) {
+    throw new Error(
+      `Descarga sospechosa: la última fecha (${newLast}) es anterior a la actual (${oldLast}). No se sobrescribe.`,
+    )
+  }
+  const lost = existing.currencies.filter((c) => !codes.includes(c))
+  if (lost.length > 0) {
+    throw new Error(
+      `Descarga sospechosa: faltan divisas que hoy sí están (${lost.join(', ')}). No se sobrescribe.`,
+    )
+  }
 }
 
 async function main(): Promise<void> {
@@ -99,6 +157,20 @@ async function main(): Promise<void> {
     }
   }
 
+  const existing = readExisting()
+  if (existing) {
+    assertNotWorse(existing, rates, keptCodes)
+    if (
+      canonical(existing.rates) === canonical(rates) &&
+      existing.currencies.join() === keptCodes.join()
+    ) {
+      console.log('Sin cambios: el histórico ya está al día.')
+      return
+    }
+  }
+
+  const lastDate = Object.keys(rates).sort().pop()
+
   const bundle: Bundle = {
     updatedAt: new Date().toISOString(),
     currencies: keptCodes,
@@ -109,7 +181,7 @@ async function main(): Promise<void> {
   writeFileSync(OUTPUT, json, 'utf8')
   const sizeKb = (json.length / 1024).toFixed(1)
   console.log(
-    `OK → ${OUTPUT}\n  ${keptRows} fechas conservadas (de ${totalRows} totales, desde ${MIN_YEAR})\n  ${keptCodes.length} divisas\n  ${sizeKb} KB`,
+    `OK → ${OUTPUT}\n  ${keptRows} fechas conservadas (de ${totalRows} totales, desde ${MIN_YEAR}), última: ${lastDate}\n  ${keptCodes.length} divisas\n  ${sizeKb} KB`,
   )
 }
 

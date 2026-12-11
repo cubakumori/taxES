@@ -270,6 +270,25 @@ const countriesWithExcess = computed(() => {
           Alta de un registro por cada venta (clave 1)
         </div>
 
+        <div
+          v-if="plusvalias!.rowsExcludedMissingFx > 0"
+          class="mt-4 bg-red-50 border border-red-300 rounded-lg p-3 text-sm text-red-800"
+          role="alert"
+        >
+          <strong class="text-red-900">Totales incompletos.</strong>
+          <template v-if="plusvalias!.rowsExcludedMissingFx === 1">
+            Hay 1 venta sin tipo de cambio del BCE que
+            <strong>no está incluida</strong> en las cifras de abajo. Aparece marcada
+          </template>
+          <template v-else>
+            Hay {{ plusvalias!.rowsExcludedMissingFx }} ventas sin tipo de cambio del BCE
+            que <strong>no están incluidas</strong> en las cifras de abajo. Aparecen
+            marcadas
+          </template>
+          como «sin tipo de cambio» en el detalle del resumen principal; calcula su
+          resultado a mano antes de trasladar nada a Renta Web.
+        </div>
+
         <p class="mt-4 text-sm text-slate-700">
           Totales agregados del ejercicio (suma de todas las ventas FIFO):
         </p>
@@ -307,8 +326,8 @@ const countriesWithExcess = computed(() => {
           resumen principal y en la página «Imprimir / PDF» tienes el detalle
           fila a fila (fecha, valor, cantidad, valor de transmisión y de
           adquisición, resultado). Si alguna fila está marcada con
-          <strong>base incompleta</strong> o <strong>anti-elusión</strong>,
-          revísala antes de declarar.
+          <strong>sin tipo de cambio</strong>, <strong>base incompleta</strong> o
+          <strong>anti-elusión</strong>, revísala antes de declarar.
         </p>
       </section>
 

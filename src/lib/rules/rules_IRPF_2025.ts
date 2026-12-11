@@ -29,7 +29,13 @@ import type {
 } from './types'
 import { getTreatyInfo } from './treaty-rates'
 
-export const RULES_VERSION = 'IRPF_2025_v0.2.0'
+export const RULES_VERSION = 'IRPF_2025_v0.3.0'
+
+/** Ejercicio para el que están escritas estas reglas (casillas, convenios). */
+export const RULES_TAX_YEAR = 2025
+
+/** Avisos del parser que afectan a importes en euros y deben llegar al resumen. */
+const FX_WARNING_CODES = new Set(['fx-rate-missing', 'fx-currency-unsupported'])
 
 export interface Irpf2025Options {
   /**
@@ -38,6 +44,13 @@ export interface Irpf2025Options {
    * abiertos (no tributan sus eventos: solo aportan base de coste).
    */
   priorDocs?: readonly StatementDocument[]
+  /**
+   * Extractos del MISMO `accountId` de ejercicios POSTERIORES al declarable.
+   * No tributan ni alteran la base de coste de las ventas del ejercicio: solo
+   * permiten ver si una venta con pérdida de final de año se recompró después
+   * (regla anti-elusión).
+   */
+  laterDocs?: readonly StatementDocument[]
 }
 
 export function applyRulesIrpf2025(
@@ -74,6 +87,17 @@ export function applyRulesIrpf2025(
   }
 
   const avisos: IrpfNotice[] = []
+
+  // Hoy solo existe el motor de 2025 y la app lo aplica a cualquier extracto.
+  // Para otro ejercicio las cifras salen de los mismos cálculos, pero la
+  // numeración de casillas y los límites de convenio pueden no coincidir.
+  if (taxYear !== RULES_TAX_YEAR) {
+    avisos.push({
+      severity: 'warn',
+      code: 'rules-year-mismatch',
+      message: `Este extracto es del ejercicio ${taxYear}, pero taxES solo incluye las reglas del ejercicio ${RULES_TAX_YEAR} y son las que se han aplicado. Los números de casilla y los límites de convenio pueden ser distintos en ${taxYear}: contrástalos con el Manual Práctico de Renta de ese año antes de usar estas cifras.`,
+    })
+  }
 
   // --- Casilla 0029 ---
   const ingresosIntegros = dividends.reduce((s, d) => s + d.gross.eur, 0)
@@ -181,11 +205,18 @@ export function applyRulesIrpf2025(
     eventsExcluded,
   }
 
-  // Propagar avisos relevantes del parser.
+  // Propagar avisos relevantes del parser. Los de tipo de cambio conservan su
+  // severidad: indican importes en euros que NO están calculados.
   for (const w of doc.warnings) {
     if (w.code === 'event-outside-tax-year') {
       avisos.push({
         severity: 'info',
+        code: 'parser-' + w.code,
+        message: w.message,
+      })
+    } else if (FX_WARNING_CODES.has(w.code)) {
+      avisos.push({
+        severity: w.severity,
         code: 'parser-' + w.code,
         message: w.message,
       })
@@ -194,7 +225,8 @@ export function applyRulesIrpf2025(
 
   // --- Plusvalías FIFO ---
   const priorDocs = options.priorDocs ?? []
-  const fifoDocs = [...priorDocs, doc]
+  const laterDocs = options.laterDocs ?? []
+  const fifoDocs = [...priorDocs, doc, ...laterDocs]
   const fifoResult = computeFifoGains(fifoDocs, taxYear)
   const plusvalias =
     fifoResult.summary.rows.length > 0 ? fifoResult.summary : undefined

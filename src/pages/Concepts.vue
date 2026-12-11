@@ -258,16 +258,28 @@ Neto:        24,62 €  (lo que aparece en tu cuenta)</pre>
             importante es no mezclar criterios dentro del mismo ejercicio.
           </p>
           <p class="bg-slate-50 border border-slate-200 rounded p-3 text-sm">
-            <strong>Esta app</strong>: usa el tipo que IBKR aplicó (viene
-            precomputado en <code class="font-mono text-xs">GrossInBase</code>).
-            La diferencia con el tipo BCE suele ser de centésimas; no cambia el
-            fondo de la declaración.
+            <strong>Esta app</strong>: para los <strong>dividendos</strong> usa
+            el tipo que IBKR aplicó (viene precomputado en
+            <code class="font-mono text-xs">GrossInBase</code>). La diferencia
+            con el tipo BCE suele ser de centésimas; no cambia el fondo de la
+            declaración. Para las <strong>compras y ventas</strong> convierte
+            cada operación con el tipo oficial del BCE de su fecha (o del día
+            hábil anterior si cae en festivo).
+          </p>
+          <p>
+            Si no hay tipo del BCE para una operación —una divisa que el BCE no
+            publica, o una fecha que los tipos incluidos en la app todavía no
+            cubren—, la app <strong>no inventa el importe</strong>: la venta
+            aparece marcada como «sin tipo de cambio», queda fuera de los
+            totales de plusvalías y un aviso te indica que debes calcularla a
+            mano con el tipo oficial del día.
           </p>
           <p>
             Si tu cuenta IBKR tiene divisa base distinta de EUR (p. ej. USD),
             los campos <code class="font-mono text-xs">*InBase</code> vienen en
-            esa divisa y necesitarías una conversión adicional. Esta app asume
-            base EUR por ahora.
+            esa divisa y necesitarían una conversión adicional. Esta app solo
+            admite cuentas con base EUR: un DividendReport con otra divisa base
+            se rechaza al cargarlo.
           </p>
         </div>
       </article>
@@ -517,8 +529,9 @@ Esta ganancia va a la base del ahorro.</pre>
           <h3 class="text-lg font-semibold mt-4">Regla anti-elusión (2 meses / 1 año)</h3>
           <p>
             Si obtienes una pérdida vendiendo y
-            <strong>recompras el mismo valor</strong> en ≤ 2 meses (mercado
-            español) o ≤ 1 año (mercado extranjero), la pérdida NO se computa
+            <strong>compras el mismo valor</strong> dentro de los 2 meses
+            anteriores o posteriores a la venta (mercado español) o del año
+            anterior o posterior (mercado extranjero), la pérdida NO se computa
             hasta que cierres definitivamente la posición. Previene que se
             simulen pérdidas para compensar ganancias.
           </p>
@@ -551,6 +564,16 @@ Esta ganancia va a la base del ahorro.</pre>
             <strong>la app NO difiere automáticamente la pérdida</strong>. La
             decisión sobre si aplicar el diferimiento queda al criterio del
             usuario y su asesor; la app solo avisa para que no pase desapercibido.
+          </p>
+          <p>
+            La fila se marca cuando la venta da pérdida y, dentro de la ventana,
+            hay una <strong>recompra posterior</strong> del mismo valor o
+            <strong>siguen en cartera títulos comprados poco antes</strong>.
+            Vender toda la posición sin recomprar no se marca. La app aplica la
+            ventana de 2 meses a los valores con ISIN español y la de 1 año al
+            resto. Solo ve las compras de los extractos cargados: para detectar
+            una recompra hecha en enero, carga también el extracto del ejercicio
+            siguiente de la misma cuenta.
           </p>
           <p>
             <strong>Acciones corporativas (splits, spinoffs, fusiones)</strong>

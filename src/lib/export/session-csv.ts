@@ -162,20 +162,26 @@ export function buildPlusvaliasCsv(plusvalias: IrpfGainLossSummary): string {
     },
     { key: 'acquisitionFrom', label: 'Adquisición desde' },
     { key: 'acquisitionTo', label: 'Adquisición hasta' },
+    // Sin tipo de cambio no hay importe en euros: la celda va vacía, nunca 0.
     {
       key: 'saleProceedsEur',
       label: 'Valor transmisión EUR',
-      format: (v) => formatNumberCsv(v as number),
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number)),
     },
     {
       key: 'acquisitionCostEur',
       label: 'Valor adquisición EUR',
-      format: (v) => formatNumberCsv(v as number),
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number)),
     },
     {
       key: 'gainLossEur',
       label: 'Resultado EUR',
-      format: (v) => formatNumberCsv(v as number),
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number)),
+    },
+    {
+      key: 'hasMissingFx',
+      label: 'Sin tipo de cambio',
+      format: (v) => (v ? 'sí' : ''),
     },
     {
       key: 'hasIncompleteBasis',

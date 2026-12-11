@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ACTIVITY_STATEMENT_BASIC_2025 } from '../../__fixtures__'
-import type {
-  CashTransactionEvent,
-  FeeEvent,
-  TradeEvent,
+import { BCE_FIRST_DATE, BCE_LAST_DATE } from '../../fx/bce'
+import {
+  type CashTransactionEvent,
+  type FeeEvent,
+  isFxMissing,
+  type TradeEvent,
 } from '../types'
 import { parseIbkrActivityStatement } from './activity-statement'
 
@@ -86,5 +88,59 @@ describe('parseIbkrActivityStatement', () => {
     const doc = parseIbkrActivityStatement(ACTIVITY_STATEMENT_BASIC_2025)
     const fxMissing = doc.warnings.filter((w) => w.code === 'fx-rate-missing')
     expect(fxMissing).toHaveLength(0)
+  })
+})
+
+/**
+ * Informe mínimo con operaciones en divisa. Las fechas de 2019 son anteriores
+ * al histórico BCE incluido (empieza en 2020), así que el test no depende de
+ * hasta cuándo lleguen los tipos el día que se ejecute.
+ */
+const statementWithTrades = (currency: string): string => `Statement,Header,Nombre del campo,Valor del campo
+Statement,Data,BrokerName,Interactive Brokers Ireland Limited
+Statement,Data,Title,Informe de actividad
+Statement,Data,Period,"Enero 1, 2019 - Diciembre 31, 2019"
+Información sobre la cuenta,Header,Nombre del campo,Valor del campo
+Información sobre la cuenta,Data,Cuenta,U00001234
+Información sobre la cuenta,Data,Divisa base,EUR
+Información de instrumento financiero,Header,Categoría de activo,Símbolo,Descripción,Conid,Id. de seguridad,Underlying,Merc. de cotización,Multiplicador,Tipo,Código
+Información de instrumento financiero,Data,Acciones,MO,ALTRIA GROUP INC,456,US02209S1033,MO,NYSE,1,COMMON,
+Operaciones,Header,DataDiscriminator,Categoría de activo,Divisa,Símbolo,Fecha/Hora,Cantidad,Precio trans.,Precio de cier.,Productos,Tarifa/com.,Básico,PyG realizadas,MTM P/G,Código
+Operaciones,Data,Order,Acciones,${currency},MO,"2019-03-01, 10:00:00",10,50.00,50.50,-500.00,-1.00,501.00,0,5.00,O
+Operaciones,Data,Order,Acciones,${currency},MO,"2019-06-14, 10:00:00",10,55.00,55.50,550.00,-1.00,549.00,48.00,5.00,O
+`
+
+describe('parseIbkrActivityStatement — divisa sin tipo de cambio', () => {
+  it('fecha fuera del histórico BCE: importes marcados como no convertidos y aviso warn', () => {
+    const doc = parseIbkrActivityStatement(statementWithTrades('USD'))
+    const trades = doc.events.filter((e): e is TradeEvent => e.kind === 'trade')
+    expect(trades).toHaveLength(2)
+    for (const t of trades) {
+      expect(isFxMissing(t.gross)).toBe(true)
+      expect(t.gross.eur).toBe(0)
+    }
+
+    const warnings = doc.warnings.filter((w) => w.code === 'fx-rate-missing')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].severity).toBe('warn')
+    // Cuenta movimientos (2 operaciones), no cada importe de cada operación.
+    expect(warnings[0].message).toContain('2 movimiento(s)')
+    expect(warnings[0].message).toContain(BCE_FIRST_DATE)
+    expect(warnings[0].message).toContain(BCE_LAST_DATE)
+  })
+
+  it('divisa que el BCE no publica (TWD): aviso fx-currency-unsupported', () => {
+    const doc = parseIbkrActivityStatement(statementWithTrades('TWD'))
+    const warnings = doc.warnings.filter((w) => w.code === 'fx-currency-unsupported')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].severity).toBe('warn')
+    expect(warnings[0].message).toContain('2 movimiento(s)')
+    expect(doc.warnings.some((w) => w.code === 'fx-rate-missing')).toBe(false)
+  })
+
+  it('un importe en EUR o igual a 0 nunca cuenta como «sin tipo»', () => {
+    expect(isFxMissing({ amount: 10, currency: 'EUR', eur: 10, fxRate: 1, fxDate: '2025-01-02' })).toBe(false)
+    expect(isFxMissing({ amount: 0, currency: 'USD', eur: 0, fxRate: 0, fxDate: '2025-01-02' })).toBe(false)
+    expect(isFxMissing({ amount: 10, currency: 'USD', eur: 0, fxRate: 0, fxDate: '2025-01-02' })).toBe(true)
   })
 })

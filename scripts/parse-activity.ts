@@ -6,8 +6,7 @@
  *   npm run parse:activity -- ruta/al/fichero.csv
  */
 
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { parseIbkrActivityStatement } from '../src/lib/parser/index'
 import type {
   CashTransactionEvent,
@@ -15,22 +14,7 @@ import type {
   StatementEvent,
   TradeEvent,
 } from '../src/lib/parser/index'
-
-const CANDIDATES = [
-  'samples/ActivityStatement.csv',
-  'samples/Informe de Actividad.csv',
-  'ibkr/Informe de Actividad.csv',
-]
-
-function findInput(): string {
-  const cliArg = process.argv[2]
-  if (cliArg) return resolve(cliArg)
-  for (const c of CANDIDATES) {
-    const full = resolve(c)
-    if (existsSync(full)) return full
-  }
-  throw new Error(`No se encontró el Informe de Actividad en: ${CANDIDATES.join(', ')}`)
-}
+import { findSample } from './find-sample'
 
 const isTrade = (e: StatementEvent): e is TradeEvent => e.kind === 'trade'
 const isFee = (e: StatementEvent): e is FeeEvent => e.kind === 'fee'
@@ -41,7 +25,10 @@ function fmt(n: number): string {
   return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
-const path = findInput()
+const path = findSample(
+  /(Informe de Actividad|ActivityStatement).*\.csv$/i,
+  'un Informe de Actividad.csv',
+)
 console.log(`→ Parseando: ${path}\n`)
 const text = readFileSync(path, 'utf8')
 const doc = parseIbkrActivityStatement(text)

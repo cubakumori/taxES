@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { ChevronDown, Download, Plus, Trash2, Upload } from 'lucide-vue-next'
-import { useSessionStore } from '@stores/session'
+import {
+  MAX_FILE_BYTES,
+  type SessionImportCandidate,
+  useSessionStore,
+} from '@stores/session'
 import ConfirmDialog from './ConfirmDialog.vue'
 import PassphraseDialog from './PassphraseDialog.vue'
 
@@ -103,12 +107,52 @@ const decryptDialogOpen = ref(false)
 const decryptBusy = ref(false)
 const decryptError = ref<string | null>(null)
 
+/** Importación ya validada que espera confirmación porque sustituye una sesión guardada. */
+const pendingImport = ref<SessionImportCandidate | null>(null)
+
+const importConfirmMessage = computed(() => {
+  const existing = pendingImport.value?.replaces
+  if (!existing) return ''
+  return `Ya tienes guardada la sesión «${existing.label}» (actualizada el ${humanDate(existing.updatedAt)}).\nSi continúas, se sustituirá por la del archivo importado. Esta acción no se puede deshacer.`
+})
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+/**
+ * Aplica una importación ya validada. Si pisaría una sesión guardada (misma
+ * clave ejercicio + cuenta), la deja pendiente y pide confirmación antes.
+ */
+function proposeImport(candidate: SessionImportCandidate): void {
+  if (candidate.replaces) {
+    pendingImport.value = candidate
+    return
+  }
+  store.commitSessionImport(candidate)
+}
+
+function confirmImport(): void {
+  if (pendingImport.value) store.commitSessionImport(pendingImport.value)
+  pendingImport.value = null
+}
+
+function cancelImport(): void {
+  pendingImport.value = null
+}
+
 async function onImportChange(e: Event): Promise<void> {
   const target = e.target as HTMLInputElement
   const file = target.files?.[0]
   target.value = ''
   if (!file) return
   open.value = false
+  if (file.size > MAX_FILE_BYTES) {
+    window.alert(
+      `El archivo supera el tamaño máximo (${(MAX_FILE_BYTES / 1024 / 1024).toFixed(0)} MB).`,
+    )
+    return
+  }
   const text = await file.text()
   const kind = store.detectImportKind(text)
   if (kind === 'encrypted') {
@@ -123,7 +167,11 @@ async function onImportChange(e: Event): Promise<void> {
     )
     return
   }
-  await store.importSessionJson(text)
+  try {
+    proposeImport(store.readSessionImport(text))
+  } catch (err) {
+    window.alert(errorText(err))
+  }
 }
 
 async function onDecryptSubmit(passphrase: string): Promise<void> {
@@ -131,11 +179,17 @@ async function onDecryptSubmit(passphrase: string): Promise<void> {
   decryptBusy.value = true
   decryptError.value = null
   try {
-    await store.importSessionEncrypted(pendingEncryptedText.value, passphrase)
+    const candidate = await store.decryptSessionImport(
+      pendingEncryptedText.value,
+      passphrase,
+    )
     decryptDialogOpen.value = false
     pendingEncryptedText.value = null
+    proposeImport(candidate)
   } catch (err) {
-    decryptError.value = err instanceof Error ? err.message : String(err)
+    // El error se queda en el diálogo (passphrase incorrecta, archivo dañado…)
+    // sin tocar la sesión que el usuario tenga abierta.
+    decryptError.value = errorText(err)
   } finally {
     decryptBusy.value = false
   }
@@ -279,6 +333,16 @@ function humanDate(iso: string): string {
       danger
       @update:open="(v) => !v && cancelDelete()"
       @confirm="confirmDelete"
+    />
+
+    <ConfirmDialog
+      :open="pendingImport !== null"
+      title="Sustituir sesión guardada"
+      :message="importConfirmMessage"
+      confirm-label="Sustituir"
+      danger
+      @update:open="(v) => !v && cancelImport()"
+      @confirm="confirmImport"
     />
   </div>
 </template>

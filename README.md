@@ -23,7 +23,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - Separa correctamente el **Return of Capital** (no tributa; reduce coste de adquisición) del dividendo ordinario, y propaga el ajuste ROC a la base FIFO.
 - Detecta eventos fuera del ejercicio (pay date en enero del año siguiente) por criterio de caja AEAT.
 - Valida cruzadamente los totales entre ambos informes cuando subes los dos.
-- Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico bundleado, 30 divisas desde 2020).
+- Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico incluido en la app, 30 divisas desde 2020, refrescado cada semana). Si falta el tipo de una operación, la venta se marca como «sin tipo de cambio» y queda fuera de los totales en vez de calcularse mal.
 - Persiste múltiples sesiones (años, cuentas) en IndexedDB del navegador.
 - **Exports**: JSON (sesión reimportable), CSV (resumen por país · dividendos detalle · plusvalías FIFO) y **backup cifrado portable** (AES-GCM-256 con passphrase, PBKDF2-SHA256 600k iter) para guardar en Drive / USB.
 - Vista imprimible optimizada → guardar como PDF desde el navegador.
@@ -45,9 +45,9 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Frontend**: Vite 7 + Vue 3 + TypeScript + Tailwind CSS 4 + Pinia + vue-router + lucide-vue-next.
 - **Backend mínimo**: Express (Node) en el mismo proceso que Vite vía `server.ts` (corre con `tsx`). En producción aplica `helmet` con CSP estricta (`default-src 'self'`, sin `unsafe-eval`). Sin lock-in a ningún PaaS; deployable en un VPS genérico con `node server.ts`, en un hosting estático (Cloudflare Pages, Netlify, etc.) servido directamente desde `dist/`, o como zip portable.
 - **Despliegue estático**: `public/_headers` y `public/_redirects` replican la CSP de `helmet` y el SPA fallback de `vue-router` para hostings tipo Cloudflare Pages, donde no hay Express. La política de seguridad es la misma en ambos canales.
-- **Tests**: Vitest (94 tests unitarios).
+- **Tests**: Vitest (175 tests: lógica pura y store).
 - **Cifrado**: Web Crypto API nativa (sin dependencias externas) para el backup portable.
-- **FX**: Tipos de cambio del BCE bundleados como JSON; `npm run fx:update` descarga la última versión.
+- **FX**: Tipos de cambio del BCE incluidos como JSON y cargados bajo demanda (no pesan en el arranque). `npm run fx:update` descarga la última versión; un workflow de GitHub Actions lo hace cada lunes.
 
 ---
 
@@ -55,7 +55,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (Vite + Express en un solo proceso)
+npm run dev        # http://localhost:5173 (Vite + Express en un solo proceso, solo accesible desde tu máquina)
 npm run build      # compila el SPA a dist/
 npm start          # producción: sirve dist/ + /api/health
 npm run typecheck  # vue-tsc --noEmit
@@ -78,10 +78,10 @@ taxES/
 │   ├── stores/             # Pinia: session store con multi-sesión
 │   ├── utils/
 │   └── lib/
-│       ├── parser/         # Tokenizer CSV + parsers IBKR + merger
+│       ├── parser/         # Tokenizer CSV + parsers IBKR + merger + validación de sesiones importadas
 │       │   └── ibkr/
 │       ├── rules/          # Motor IRPF por ejercicio + FIFO + convenios + countries
-│       ├── fx/             # BCE rates (bundled + lookup)
+│       ├── fx/             # Tipos BCE (JSON cargado bajo demanda + lookup)
 │       ├── storage/        # IndexedDB wrapper + sesiones
 │       ├── crypto/         # Envelope AES-GCM + PBKDF2 (backup portable cifrado)
 │       ├── export/         # Generadores CSV (resumen por país · dividendos · plusvalías)
@@ -91,7 +91,7 @@ taxES/
 ├── scripts/                # tsx scripts: parse, render, update-bce-rates
 ├── samples/                # Fixtures locales reales (gitignored por defecto, ver abajo)
 ├── server.ts               # Vite middleware + Express, único proceso
-├── .github/workflows/ci.yml  # Typecheck + test + build en cada push/PR
+├── .github/workflows/      # ci.yml (typecheck + test + build) · fx-update.yml (tipos BCE semanales)
 ├── ROADMAP.md CHANGELOG.md CLAUDE.md
 ```
 
@@ -99,14 +99,16 @@ taxES/
 
 Dos rutas distintas según su propósito:
 
-- **`src/lib/__fixtures__.ts`** — fixtures **sintéticos** (cuenta ficticia `U00001234`, valores redondos). Usados por los 92 tests unitarios. Se comitean al repo.
+- **`src/lib/__fixtures__.ts`** — fixtures **sintéticos** (cuenta ficticia `U00001234`, valores redondos). Usados por toda la suite de tests. Se comitean al repo.
 - **`samples/`** — fixtures **reales/privados** para desarrollo local. La carpeta tiene su propio `.gitignore` que excluye todo su contenido (excepto el `README.md` y el propio `.gitignore`). Deja aquí tus CSV reales sin miedo: `git` los ignora automáticamente. Los scripts `npm run parse:sample`, `parse:activity`, `render:irpf` los buscan aquí por defecto.
 
 ---
 
 ## Tests + CI
 
-Cada push a `main` corre en GitHub Actions (`.github/workflows/ci.yml`): `typecheck + test + build`. Si algo rompe, verás una ✗ roja en el PR.
+Cada push y cada PR contra `main` corre en GitHub Actions (`.github/workflows/ci.yml`): `typecheck + test + build`. Si algo rompe, verás una ✗ roja en el commit o en el PR.
+
+Un segundo workflow (`fx-update.yml`) refresca cada lunes los tipos de cambio del BCE y commitea el JSON si ha cambiado, tras pasar la misma batería.
 
 ---
 

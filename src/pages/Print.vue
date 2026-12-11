@@ -194,6 +194,14 @@ function doPrint(): void {
             </tr>
           </tbody>
         </table>
+        <p
+          v-if="plusvalias.rowsExcludedMissingFx > 0"
+          class="small"
+          style="margin-top: 0.5rem; font-weight: 600;"
+        >
+          [ERROR] Totales incompletos: {{ plusvalias.rowsExcludedMissingFx }} venta(s) sin
+          tipo de cambio BCE no están incluidas (filas con «—»). Hay que calcularlas a mano.
+        </p>
 
         <table class="grid" style="margin-top: 0.75rem;">
           <thead>
@@ -214,9 +222,16 @@ function doPrint(): void {
                 <span v-if="r.isin" class="mono small">· {{ r.isin }}</span>
               </td>
               <td class="t-right num">{{ r.quantity }}</td>
-              <td class="t-right num">{{ formatEur(r.saleProceedsEur) }}</td>
-              <td class="t-right num">{{ formatEur(r.acquisitionCostEur) }}</td>
-              <td class="t-right num">{{ formatEur(r.gainLossEur) }}</td>
+              <template v-if="r.hasMissingFx">
+                <td class="t-right num">—</td>
+                <td class="t-right num">—</td>
+                <td class="t-right small">sin tipo de cambio</td>
+              </template>
+              <template v-else>
+                <td class="t-right num">{{ formatEur(r.saleProceedsEur) }}</td>
+                <td class="t-right num">{{ formatEur(r.acquisitionCostEur) }}</td>
+                <td class="t-right num">{{ formatEur(r.gainLossEur) }}</td>
+              </template>
             </tr>
           </tbody>
         </table>

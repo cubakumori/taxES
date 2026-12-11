@@ -32,9 +32,16 @@ const mismatch = computed(
   () => props.mode === 'export' && confirm.value !== '' && confirm.value !== passphrase.value,
 )
 
+// El mínimo solo se exige al crear un backup. Al importar hay que aceptar
+// cualquier passphrase no vacía: los backups de versiones anteriores pueden
+// haberse cifrado con una más corta.
+const minLength = computed(() =>
+  props.mode === 'export' ? MIN_PASSPHRASE_LENGTH : 1,
+)
+
 const canSubmit = computed(() => {
   if (props.busy) return false
-  if (passphrase.value.length < MIN_PASSPHRASE_LENGTH) return false
+  if (passphrase.value.length < minLength.value) return false
   if (props.mode === 'export' && confirm.value !== passphrase.value) return false
   return true
 })

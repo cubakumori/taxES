@@ -24,7 +24,12 @@
  * paso posterior.
  */
 
-import { getBceRateToEur, isBceSupported } from '../../fx/bce'
+import {
+  BCE_FIRST_DATE,
+  BCE_LAST_DATE,
+  getBceRateToEur,
+  isBceSupported,
+} from '../../fx/bce'
 import {
   type AccountInfo,
   type CashTransactionEvent,
@@ -68,16 +73,24 @@ function countryFromIsin(isin: string | undefined): CountryCode | undefined {
 }
 
 /**
+ * Eventos sin tipo de cambio resoluble, por divisa. Guardamos la clave del
+ * evento (sección + fila) y no un contador, porque un mismo trade genera
+ * varios `Money` (precio, bruto, comisión, neto) y contaría varias veces.
+ */
+type MissingFx = Map<string, Set<string>>
+
+/**
  * Construye un `Money` resolviendo el tipo de cambio a EUR contra el histórico
  * del BCE. Si la divisa no está soportada o la fecha está fuera de rango,
- * deja `eur = 0`, `fxRate = 0` y contabiliza el fallo en `missingByCurrency`
- * para emitir un único warning agregado al final del parseo.
+ * deja `eur = 0`, `fxRate = 0` (ver `isFxMissing`) y anota el evento en
+ * `missing` para emitir un único warning agregado al final del parseo.
  */
 function makeMoney(
   amount: number,
   currency: string,
   date: string,
-  missingByCurrency: Map<string, number>,
+  missing: MissingFx,
+  eventKey: string,
 ): Money {
   if (amount === 0 || currency === 'EUR') {
     return { amount, currency, eur: amount, fxRate: 1, fxDate: date }
@@ -92,26 +105,26 @@ function makeMoney(
       fxDate: lookup.fxDate,
     }
   }
-  missingByCurrency.set(currency, (missingByCurrency.get(currency) ?? 0) + 1)
+  const events = missing.get(currency) ?? new Set<string>()
+  events.add(eventKey)
+  missing.set(currency, events)
   return { amount, currency, eur: 0, fxRate: 0, fxDate: date }
 }
 
-function emitFxWarnings(
-  warnings: ParserWarning[],
-  missingByCurrency: Map<string, number>,
-): void {
-  for (const [currency, count] of missingByCurrency) {
+function emitFxWarnings(warnings: ParserWarning[], missing: MissingFx): void {
+  for (const [currency, events] of missing) {
+    const count = events.size
     if (isBceSupported(currency)) {
       warnings.push({
-        severity: 'info',
+        severity: 'warn',
         code: 'fx-rate-missing',
-        message: `${currency}: ${count} evento(s) sin tipo BCE resoluble (fecha fuera del histórico bundleado o hueco puntual). El importe en EUR queda en 0.`,
+        message: `${currency}: ${count} movimiento(s) sin tipo de cambio BCE. Los tipos incluidos en esta versión de taxES cubren del ${BCE_FIRST_DATE} al ${BCE_LAST_DATE}; lo que queda fuera de ese rango no se puede convertir y su contravalor en euros NO está calculado.`,
       })
     } else {
       warnings.push({
         severity: 'warn',
         code: 'fx-currency-unsupported',
-        message: `${currency}: divisa no publicada por el BCE (${count} evento(s) afectado(s)). Los importes en EUR no se calculan automáticamente; revisar manualmente con el tipo del broker.`,
+        message: `${currency}: divisa no publicada por el BCE (${count} movimiento(s) afectado(s)). Su contravalor en euros NO está calculado; hay que convertirlo a mano con el tipo oficial del día.`,
       })
     }
   }
@@ -217,7 +230,7 @@ function parseTrades(
   sections: Map<string, CsvSection>,
   catalog: Map<string, Instrument>,
   warnings: ParserWarning[],
-  missingByCurrency: Map<string, number>,
+  missing: MissingFx,
 ): { trades: TradeEvent[]; fxSkipped: number; fxEvents: FxConversionEvent[] } {
   const trades: TradeEvent[] = []
   const fxEvents: FxConversionEvent[] = []
@@ -286,20 +299,17 @@ function parseTrades(
       countryOfIssuer: base.countryOfIssuer ?? countryFromIsin(parsedSym.isin ?? base.isin),
     }
 
-    const pricePerUnit = makeMoney(price, currency, date, missingByCurrency)
-    const gross = makeMoney(
-      Math.abs(productos),
-      currency,
-      date,
-      missingByCurrency,
-    )
+    const eventKey = `Operaciones:${i}`
+    const pricePerUnit = makeMoney(price, currency, date, missing, eventKey)
+    const gross = makeMoney(Math.abs(productos), currency, date, missing, eventKey)
     const commissionMoney = makeMoney(
       Math.abs(commission),
       currency,
       date,
-      missingByCurrency,
+      missing,
+      eventKey,
     )
-    const net = makeMoney(Math.abs(basico), currency, date, missingByCurrency)
+    const net = makeMoney(Math.abs(basico), currency, date, missing, eventKey)
 
     trades.push({
       id: uuid(),
@@ -331,7 +341,7 @@ function parseFees(
   sections: Map<string, CsvSection>,
   catalog: Map<string, Instrument>,
   warnings: ParserWarning[],
-  missingByCurrency: Map<string, number>,
+  missing: MissingFx,
 ): FeeEvent[] {
   const events: FeeEvent[] = []
   const section = sections.get('Tarifas')
@@ -362,7 +372,7 @@ function parseFees(
       }
     }
 
-    const money = makeMoney(amount, currency, date, missingByCurrency)
+    const money = makeMoney(amount, currency, date, missing, `Tarifas:${i}`)
 
     events.push({
       id: uuid(),
@@ -428,7 +438,7 @@ function extractSourceTotals(sections: Map<string, CsvSection>): SourceTotals {
 function parseCashTransactions(
   sections: Map<string, CsvSection>,
   warnings: ParserWarning[],
-  missingByCurrency: Map<string, number>,
+  missing: MissingFx,
 ): CashTransactionEvent[] {
   const events: CashTransactionEvent[] = []
   const section = sections.get('Depósitos y retiradas')
@@ -455,7 +465,7 @@ function parseCashTransactions(
     } else if (amount > 0) txType = 'deposit'
     else if (amount < 0) txType = 'withdrawal'
 
-    const money = makeMoney(amount, currency, date, missingByCurrency)
+    const money = makeMoney(amount, currency, date, missing, `Depósitos:${i}`)
 
     events.push({
       id: uuid(),
@@ -487,22 +497,13 @@ export function parseIbkrActivityStatement(csvText: string): StatementDocument {
 
   const { accountInfo, period } = parseAccountInfo(sections)
   const catalog = buildInstrumentCatalog(sections)
-  const missingByCurrency = new Map<string, number>()
+  const missingFx: MissingFx = new Map()
 
-  const { trades, fxSkipped } = parseTrades(
-    sections,
-    catalog,
-    warnings,
-    missingByCurrency,
-  )
+  const { trades, fxSkipped } = parseTrades(sections, catalog, warnings, missingFx)
   void fxSkipped
-  const fees = parseFees(sections, catalog, warnings, missingByCurrency)
-  const cashTxs = parseCashTransactions(
-    sections,
-    warnings,
-    missingByCurrency,
-  )
-  emitFxWarnings(warnings, missingByCurrency)
+  const fees = parseFees(sections, catalog, warnings, missingFx)
+  const cashTxs = parseCashTransactions(sections, warnings, missingFx)
+  emitFxWarnings(warnings, missingFx)
 
   const events: StatementEvent[] = [...trades, ...fees, ...cashTxs].sort((a, b) =>
     a.date.localeCompare(b.date),

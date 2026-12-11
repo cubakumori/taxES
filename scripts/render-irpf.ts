@@ -4,30 +4,14 @@
  * imposición internacional, y avisos.
  *
  * Uso:
- *   npm run render:irpf                          # busca un fichero en samples/ o ibkr/
+ *   npm run render:irpf                          # primer *DividendReport*.csv de samples/
  *   npm run render:irpf -- ruta/al/fichero.csv   # fichero concreto
  */
 
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { parseIbkrDividendReport } from '../src/lib/parser'
 import { applyRulesIrpf2025 } from '../src/lib/rules'
-
-const CANDIDATES = [
-  'samples/DividendReport.csv',
-  'samples/ibkr/taxes/DividendReport.csv',
-  'ibkr/taxes/U00001234.2025.DividendReport.csv',
-]
-
-function findInput(): string {
-  const cliArg = process.argv[2]
-  if (cliArg) return resolve(cliArg)
-  for (const c of CANDIDATES) {
-    const full = resolve(c)
-    if (existsSync(full)) return full
-  }
-  throw new Error(`No se encontró DividendReport.csv en: ${CANDIDATES.join(', ')}`)
-}
+import { findSample } from './find-sample'
 
 function fmt(n: number): string {
   return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -37,7 +21,7 @@ function pct(n: number): string {
   return n === 0 ? '—' : `${(n * 100).toFixed(0)}%`
 }
 
-const path = findInput()
+const path = findSample(/DividendReport.*\.csv$/i, 'un DividendReport.csv')
 const text = readFileSync(path, 'utf8')
 const doc = parseIbkrDividendReport(text)
 const irpf = applyRulesIrpf2025(doc)

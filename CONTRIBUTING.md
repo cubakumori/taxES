@@ -13,6 +13,8 @@ npm install
 npm run dev       # Vite + Express en http://localhost:5173
 ```
 
+El servidor escucha solo en `127.0.0.1`: en dev Vite sirve la raíz del proyecto, y `samples/` puede contener extractos reales. No arranques `npm run dev` con `HOST=0.0.0.0`.
+
 Requisitos:
 - **Node 20+** (usamos `tsx` para ejecutar TypeScript directo, sin build step en dev).
 - **npm** (no yarn/pnpm en la configuración actual, aunque debería funcionar).
@@ -26,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (94 tests actualmente)
+npm test            # Suite Vitest (175 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run parse:sample      # Parsea un DividendReport.csv de samples/
@@ -44,6 +46,7 @@ Archivo IBKR (CSV)  →  parser cliente  →  StatementDocument (normalizado)
                                       merger (opcional, si hay 2 archivos)
                                             ↓
                    priorDocs (mismo accountId, años anteriores en IDB)
+                   laterDocs (años posteriores: solo recompras anti-elusión)
                                             ↓
                                       motor de reglas (rules_IRPF_YYYY)
                                          ├─ dividendos + doble imposición
@@ -58,9 +61,9 @@ Capas:
 
 | Capa | Carpeta | Qué contiene |
 |---|---|---|
-| Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger |
+| Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger + `schema.ts` (validación zod de los documentos importados) |
 | Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), convenios, country names |
-| FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON bundleado + lookup con fallback a día hábil anterior) |
+| FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON cargado bajo demanda + lookup con fallback a día hábil anterior). Sin tipo, el importe queda marcado (`isFxMissing`) y no se calcula |
 | Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones |
 | Crypto | `src/lib/crypto/` | Envelope AES-GCM + PBKDF2 para el backup portable (Web Crypto, sin deps) |
 | Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías) |
@@ -87,7 +90,7 @@ Capas:
 
 ### Tests
 - **Vitest**. Ubicación: al lado del módulo, `foo.ts` + `foo.test.ts`.
-- Para UI, por ahora no hay tests de componentes (toda la suite es de lógica pura). Si añades componentes con lógica compleja, `@vue/test-utils` encaja.
+- Para UI, por ahora no hay tests de componentes: la suite cubre la lógica pura y el store (`src/stores/session.test.ts`, con un doble de IndexedDB que clona como el real). Si añades componentes con lógica compleja, `@vue/test-utils` encaja.
 - Fixtures sintéticos en `src/lib/__fixtures__.ts` (cuenta ficticia `U00001234`). **Nunca uses datos reales en tests.**
 
 ### Commits y PRs
@@ -102,11 +105,11 @@ Capas:
 
 ### Añadir un ejercicio fiscal nuevo (p. ej. IRPF 2026)
 
-1. Copiar `src/lib/rules/rules_IRPF_2025.ts` a `rules_IRPF_2026.ts`. Cambiar nombre de la constante `RULES_VERSION`.
+1. Copiar `src/lib/rules/rules_IRPF_2025.ts` a `rules_IRPF_2026.ts`. Cambiar `RULES_VERSION` y `RULES_TAX_YEAR`.
 2. Revisar `src/lib/rules/treaty-rates.ts`: si algún convenio cambió con un protocolo, crear `treaty-rates_2026.ts` y usarlo desde el nuevo motor.
 3. Actualizar la lógica según el Manual de Renta del ejercicio (casillas nuevas, tramos, etc.).
 4. **Duplicar los tests** en `rules_IRPF_2026.test.ts` con fixtures adaptadas.
-5. En el store, seleccionar el motor según `doc.taxYear` (requeriría refactor: hoy está hardcoded a 2025).
+5. En el store, seleccionar el motor según `doc.taxYear` (requeriría refactor: hoy está hardcoded a 2025, y el motor emite el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio).
 6. El motor FIFO (`src/lib/rules/fifo.ts`) es agnóstico al ejercicio y se reutiliza; si cambia la regla anti-elusión (ventanas 2m / 1a) sí tocaría parametrizarlo.
 
 ### Añadir un broker nuevo (p. ej. Degiro)
@@ -131,6 +134,10 @@ npm run fx:update
 
 Descarga `eurofxref-hist.zip` del ECB, filtra a las 30 divisas que usamos y a desde 2020. Regenera `src/lib/fx/bce-rates.json`. Commitea el JSON.
 
+Normalmente no hace falta hacerlo a mano: `.github/workflows/fx-update.yml` lo ejecuta cada lunes (y bajo demanda desde la pestaña Actions), pasa `typecheck + test + build` y commitea a `main` si los tipos han cambiado. El script no sobrescribe el JSON si la descarga parece truncada.
+
+El histórico se carga bajo demanda junto con el parser del Informe de Actividad. Para que siga fuera del bundle inicial, no importes `@lib/fx/bce` ni `parseIbkrActivityStatement` de forma estática desde el store o los componentes (tampoco a través del barrel `@lib/parser`; los `import type` sí son seguros).
+
 ### Añadir un formato de export
 
 1. Crea el generador en `src/lib/export/` (p. ej. `session-xlsx.ts`). Convenciones: una función pura por formato, sin acceso al DOM.
@@ -142,9 +149,9 @@ Descarga `eurofxref-hist.zip` del ECB, filtra a las 30 divisas que usamos y a de
 
 El envelope está en `src/lib/crypto/envelope.ts`. Si cambias el formato:
 
-- Sube `v` en el envelope y `PARSER_VERSION` de sesión no — cada uno versiona su esfera.
-- Mantén `decryptEnvelope` retro-compatible con v1 al menos un ciclo (los usuarios tienen backups en Drive).
-- El AAD canónico incluye `iterations + salt + iv`. Si añades campos, mete los nuevos en `buildAad()`; los backups antiguos seguirán funcionando porque la cadena se construye con los mismos campos en el mismo orden.
+- Sube `ENVELOPE_VERSION` y `PARSER_VERSION` de sesión no — cada uno versiona su esfera. **Cualquier cambio en lo que se cifra o se autentica exige subir la versión**: la 1.1.1 añadió AAD sin hacerlo y dejó ilegibles los backups anteriores.
+- Mantén `decryptEnvelope` capaz de leer los formatos ya publicados (hoy: v2, v1 con AAD y v1 sin AAD). Los usuarios tienen backups en Drive. Hay un fixture de regresión de cada uno en `envelope.test.ts`; añade el del formato que sustituyas.
+- El AAD canónico incluye la versión del formato y `iterations + salt + iv`. Si añades campos, mételos en `buildAad()` **bajo una versión nueva**; la cadena de las versiones anteriores no puede cambiar.
 - No cambies de PBKDF2 → Argon2 sin plan de migración: los backups antiguos dejarían de abrirse.
 - No bajes `MIN_PASSPHRASE_LENGTH` (12) ni `PBKDF2_MIN_ITERATIONS_ON_IMPORT` (100 000): son límites de seguridad mínima, no recomendaciones.
 - Nunca loguees la passphrase ni el plaintext (evitar `console.log`).
@@ -159,6 +166,8 @@ El envelope está en `src/lib/crypto/envelope.ts`. Si cambias el formato:
 3. `npm test`
 4. `npm run build`
 
+`.github/workflows/fx-update.yml` es el único workflow con permiso de escritura: refresca los tipos BCE cada lunes (ver «Actualizar los tipos BCE»).
+
 Un PR con ✗ roja no debería mergearse. Si el fallo es genuino, arréglalo antes de pedir review.
 
 ---
@@ -170,8 +179,10 @@ taxES soporta dos canales de distribución que comparten el mismo build de Vite:
 ### A) Self-host con Express (`npm start`)
 
 ```bash
-NODE_ENV=production npm start    # sirve dist/ + /api/health en :5173
+NODE_ENV=production npm start    # sirve dist/ + /api/health en 127.0.0.1:5173
 ```
+
+Por defecto escucha solo en loopback, pensado para ir detrás de un proxy inverso en la misma máquina. Si el proxy está en otra máquina o el proceso corre en un contenedor, arranca con `HOST=0.0.0.0` (ver `.env.example`).
 
 `server.ts` aplica `helmet` con CSP estricta. Apto para VPS propios o cualquier hosting Node.
 
@@ -180,7 +191,7 @@ NODE_ENV=production npm start    # sirve dist/ + /api/health en :5173
 Build command `npm run build`, publish directory `dist`. Los ficheros `public/_headers` y `public/_redirects` se copian automáticamente y aportan:
 
 - La **misma CSP** que helmet (replicada como cabeceras estáticas).
-- `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva.
+- `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
 - SPA fallback `/* /index.html 200` para que `vue-router` (modo history) no devuelva 404 al recargar rutas.
 
 Cloudflare Pages: variable de entorno `NODE_VERSION=20`, framework preset `None`, build command `npm run build`, output `dist`. Sin más config.
@@ -195,7 +206,9 @@ Cloudflare Pages: variable de entorno `NODE_VERSION=20`, framework preset `None`
 
 - La app **nunca debe enviar datos de extracto a un servidor**. El backend Express que hay es para servir estáticos y endpoints triviales.
 - Si añades cualquier funcionalidad que implique consulta externa (IA, sync, etc.), **debe ser opt-in explícito** y respetar el argumento privacy-first.
-- **No comitear datos reales**: usa `samples/` (gitignored) para pruebas locales con extractos reales.
+- **No comitear datos reales**: usa `samples/` (gitignored) para pruebas locales con extractos reales. Tampoco escribas nombres de archivo reales en scripts o comentarios (suelen llevar el número de cuenta): los scripts localizan el archivo por patrón con `scripts/find-sample.ts`.
+- Todo lo que entra desde fuera del parser (una sesión JSON importada, un backup descifrado) se valida con `src/lib/parser/schema.ts` antes de llegar al store. Si amplías `StatementDocument`, amplía el esquema: una comprobación en compilación te avisará si divergen.
+- Los textos que acaban en un CSV pasan por `toCsv()`, que neutraliza la inyección de fórmulas. No construyas CSV a mano.
 
 ---
 

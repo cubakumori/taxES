@@ -11,6 +11,38 @@ const store = useSessionStore()
 <template>
   <div>
     <main class="max-w-5xl mx-auto px-4 pt-8">
+      <!-- Red de seguridad: el motor ha lanzado con los datos de la sesión
+           activa. Sin este panel la página quedaría en blanco en cada arranque
+           (la sesión se recarga sola desde IndexedDB). -->
+      <div
+        v-if="store.computeError"
+        class="mb-6 bg-red-50 border border-red-200 rounded-xl p-5 max-w-3xl mx-auto"
+        role="alert"
+      >
+        <div class="flex items-start gap-3">
+          <AlertTriangle class="w-6 h-6 text-red-500 shrink-0 mt-0.5" />
+          <div>
+            <h3 class="font-medium text-red-900">
+              No se pudo calcular el resumen de esta sesión
+            </h3>
+            <p class="text-sm text-red-800 mt-1">
+              Los datos guardados tienen algo que el motor no sabe interpretar. Tus otras
+              sesiones no están afectadas. Puedes eliminar esta desde el selector de
+              sesiones y volver a subir los CSV originales.
+            </p>
+            <p class="text-xs text-red-700 mt-2 font-mono break-words">
+              {{ store.computeError }}
+            </p>
+            <button
+              class="mt-3 px-3 py-1.5 text-sm rounded-lg border border-red-300 bg-white hover:bg-red-100"
+              @click="store.reset"
+            >
+              Cerrar esta sesión
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Loading: hidratando desde IndexedDB -->
       <div v-if="store.status === 'loading'" class="py-24 text-center">
         <div
@@ -50,6 +82,10 @@ const store = useSessionStore()
       <ActivityStatementView
         v-else-if="store.status === 'ready' && store.activityDoc"
       />
+      <!-- Sesión cargada pero sin nada que resumir (p. ej. un DividendReport
+           sin dividendos tributables): volvemos a la zona de carga, que muestra
+           qué archivos hay, en vez de dejar la página vacía. -->
+      <UploadZone v-else-if="store.status === 'ready'" />
 
       <!-- Error -->
       <div
