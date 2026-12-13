@@ -20,6 +20,14 @@ import { useSessionStore } from './session'
 const fakeDb = vi.hoisted(() => ({
   sessions: new Map<string, unknown>(),
   active: null as string | null,
+  manualFx: [] as unknown[],
+}))
+
+vi.mock('@lib/storage/manual-fx', () => ({
+  loadManualFxRates: async () => structuredClone(fakeDb.manualFx),
+  saveManualFxRates: async (rates: unknown[]) => {
+    fakeDb.manualFx = structuredClone(rates)
+  },
 }))
 
 vi.mock('@lib/storage/sessions', async (importOriginal) => {
@@ -68,6 +76,7 @@ function freshStore() {
 beforeEach(() => {
   fakeDb.sessions.clear()
   fakeDb.active = null
+  fakeDb.manualFx = []
   vi.restoreAllMocks()
 })
 
@@ -245,5 +254,79 @@ describe('session store — red de seguridad del cálculo', () => {
     expect(store.summary).toBeNull()
     expect(store.computeError).toEqual(expect.any(String))
     expect(errors).toHaveBeenCalled()
+  })
+})
+
+describe('session store — tipos de cambio a mano', () => {
+  async function storeWithInterest() {
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_INTEREST_2025))
+    await waitForSaved(SESSION_2025)
+    store.showSummary()
+    return store
+  }
+
+  it('lista lo pendiente, aplica el tipo al resumen y lo guarda', async () => {
+    const store = await storeWithInterest()
+    expect(store.fxToEnter.map((i) => [i.currency, i.date, i.rate])).toEqual([
+      ['CNH', '2025-04-03', undefined],
+    ])
+    const before = store.summary!.intereses!.ingresosIntegros
+
+    expect(store.setManualFxRate('CNH', '2025-04-03', 8)).toBe(true)
+    expect(store.summary!.intereses!.ingresosIntegros).toBeCloseTo(before + 10 / 8, 6)
+    expect(store.fxToEnter[0]?.rate?.unitsPerEur).toBe(8)
+    await vi.waitFor(() => expect(fakeDb.manualFx).toHaveLength(1))
+
+    // Sobrevive a una recarga.
+    const reloaded = freshStore()
+    await reloaded.init()
+    expect(reloaded.manualFxRates).toHaveLength(1)
+    expect(reloaded.summary!.intereses!.rowsExcludedMissingFx).toBe(0)
+
+    // Corregir sustituye; quitar vuelve a dejarlo pendiente.
+    reloaded.setManualFxRate('CNH', '2025-04-03', 10)
+    expect(reloaded.manualFxRates).toHaveLength(1)
+    reloaded.removeManualFxRate('CNH', '2025-04-03')
+    expect(reloaded.summary!.intereses!.rowsExcludedMissingFx).toBe(1)
+  })
+
+  it('rechaza un tipo no válido sin tocar nada', async () => {
+    const store = await storeWithInterest()
+    expect(store.setManualFxRate('CNH', '2025-04-03', 0)).toBe(false)
+    expect(store.setManualFxRate('CNH', '2025-04-03', Number.NaN)).toBe(false)
+    expect(store.setManualFxRate('EUR', '2025-04-03', 1)).toBe(false)
+    expect(store.manualFxRates).toHaveLength(0)
+  })
+
+  it('el export lleva los tipos que usa la sesión y el import solo rellena huecos', async () => {
+    const store = await storeWithInterest()
+    store.setManualFxRate('CNH', '2025-04-03', 8)
+    store.setManualFxRate('TWD', '2025-01-10', 35) // no lo usa esta sesión
+    const data = JSON.parse(store.exportSessionJson())
+    expect(data.manualFx).toEqual([expect.objectContaining({ currency: 'CNH', unitsPerEur: 8 })])
+
+    // Otro navegador sin tipos: el import los trae.
+    fakeDb.sessions.clear()
+    fakeDb.active = null
+    fakeDb.manualFx = []
+    const other = freshStore()
+    await other.init()
+    other.commitSessionImport(other.readSessionImport(JSON.stringify(data)))
+    expect(other.manualFxRates.map((r) => r.unitsPerEur)).toEqual([8])
+
+    // Con un tipo propio distinto para esa fecha, se conserva el propio.
+    const mine = freshStore()
+    await mine.init()
+    mine.setManualFxRate('CNH', '2025-04-03', 9)
+    mine.commitSessionImport(mine.readSessionImport(JSON.stringify(data)))
+    expect(mine.manualFxRates.map((r) => r.unitsPerEur)).toEqual([9])
+  })
+
+  it('acepta exports sin tipos manuales (versiones anteriores)', async () => {
+    const store = await storeWithInterest()
+    const data = JSON.parse(store.exportSessionJson())
+    expect(data.manualFx).toBeUndefined()
+    expect(() => store.readSessionImport(JSON.stringify(data))).not.toThrow()
   })
 })

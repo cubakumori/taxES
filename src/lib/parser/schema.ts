@@ -32,6 +32,7 @@ const money = z.looseObject({
   eur: z.number(),
   fxRate: z.number(),
   fxDate: z.string(),
+  fxManual: z.boolean().optional(),
 })
 
 const instrument = z.looseObject({

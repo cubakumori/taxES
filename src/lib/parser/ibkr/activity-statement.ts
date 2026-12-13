@@ -125,7 +125,7 @@ function emitFxWarnings(warnings: ParserWarning[], missing: MissingFx): void {
       warnings.push({
         severity: 'warn',
         code: 'fx-currency-unsupported',
-        message: `${currency}: divisa no publicada por el BCE (${count} movimiento(s) afectado(s)). Su contravalor en euros NO está calculado; hay que convertirlo a mano con el tipo oficial del día.`,
+        message: `${currency}: divisa no publicada por el BCE (${count} movimiento(s) afectado(s)). Su contravalor en euros NO está calculado: introduce el tipo oficial de cada fecha en «Tipos de cambio que faltan», en el resumen.`,
       })
     }
   }

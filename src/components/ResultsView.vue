@@ -22,6 +22,7 @@ import CountryDetailsModal from './CountryDetailsModal.vue'
 import CrossValidationCard from './CrossValidationCard.vue'
 import GastosView from './GastosView.vue'
 import InteresesView from './InteresesView.vue'
+import ManualFxPanel from './ManualFxPanel.vue'
 import NormativaStatus from './NormativaStatus.vue'
 import IbkrEquivalenceCard from './IbkrEquivalenceCard.vue'
 import PassphraseDialog from './PassphraseDialog.vue'
@@ -388,6 +389,9 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- Tipos de cambio que faltan (afectan a los totales de abajo) -->
+    <ManualFxPanel />
 
     <!-- Casilla 0029 -->
     <section class="bg-white rounded-xl border border-slate-200 p-6">

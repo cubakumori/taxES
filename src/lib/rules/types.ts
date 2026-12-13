@@ -130,6 +130,11 @@ export interface IrpfGainLossRow {
    * son fiables y la fila queda FUERA de los totales del resumen.
    */
   hasMissingFx: boolean
+  /**
+   * La venta o alguna de las compras que forman su coste se convirtió a euros
+   * con un tipo de cambio introducido a mano.
+   */
+  usesManualFx: boolean
 }
 
 /** Resumen de plusvalías/minusvalías por transmisión de valores. */
@@ -188,6 +193,8 @@ export interface IrpfGastoRow {
   eur: number
   /** Sin tipo de cambio a euros: la fila queda FUERA de los totales. */
   hasMissingFx: boolean
+  /** El tipo de cambio lo introdujo el usuario a mano (no es del BCE). */
+  fxManual: boolean
   /** Sección del extracto de la que procede (auditoría). */
   section: string
   /** Fila de datos dentro de la sección, 0-indexed (`Provenance.rowIndex`). */
@@ -260,6 +267,8 @@ export interface IrpfInteresRow {
   /** 0 sin significado si `hasMissingFx`. */
   eur: number
   hasMissingFx: boolean
+  /** El tipo de cambio lo introdujo el usuario a mano (no es del BCE). */
+  fxManual: boolean
   section: string
   /** 0-indexed, como `Provenance.rowIndex`. */
   rowIndex: number

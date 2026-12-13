@@ -19,9 +19,8 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 
 ## FX
 
-- [ ] Fuente alternativa para divisas no publicadas por el BCE (TWD en el caso real del autor, tasas del broker derivadas del DividendReport, etc.)
+- [ ] Fuente alternativa para divisas no publicadas por el BCE (TWD en el caso real del autor, tasas del broker derivadas del DividendReport, etc.). Hoy el usuario puede introducir esos tipos a mano (`src/lib/fx/manual.ts`); una fuente automática le ahorraría teclearlos
 - [ ] Soporte para cuentas IBKR con divisa base distinta a EUR (hoy el DividendReport de esas cuentas se rechaza con un error claro)
-- [ ] Permitir introducir a mano el tipo de cambio de las operaciones marcadas como «sin tipo de cambio» (hoy quedan fuera de los totales y hay que calcularlas aparte): ventas del FIFO y comisiones de custodia
 
 ## Próximos ejercicios
 

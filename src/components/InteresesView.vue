@@ -102,10 +102,9 @@ const SOURCE: Record<IrpfInteresRow['source'], string> = {
         <div class="text-red-800 mt-1">
           El BCE no publica tipo de cambio para esa divisa o fecha.
           <strong>No {{ intereses.rowsExcludedMissingFx === 1 ? 'está sumado' : 'están sumados' }}.</strong>
-          {{ intereses.rowsExcludedMissingFx === 1 ? 'Conviértelo' : 'Conviértelos' }} a mano con el
-          tipo de cambio oficial del día de cada abono y
-          {{ intereses.rowsExcludedMissingFx === 1 ? 'añádelo' : 'añádelos' }} a los ingresos
-          íntegros.
+          Introduce el tipo de cambio oficial de cada fecha en «Tipos de cambio que faltan»,
+          al principio del resumen, y la app {{ intereses.rowsExcludedMissingFx === 1 ? 'lo' : 'los' }}
+          sumará.
         </div>
       </div>
     </div>
@@ -163,6 +162,12 @@ const SOURCE: Record<IrpfInteresRow['source'], string> = {
                 >
                   <AlertTriangle class="w-3 h-3" /> sin tipo de cambio
                 </span>
+                <span
+                  v-if="r.fxManual"
+                  class="ml-1 text-[10px] text-violet-800 bg-violet-100 px-1.5 py-0.5 rounded-full"
+                  title="Convertido con un tipo de cambio introducido a mano"
+                  >manual</span
+                >
               </td>
               <td class="text-xs text-slate-500 font-mono whitespace-nowrap">
                 {{ r.section }} · fila {{ r.rowIndex + 1 }}

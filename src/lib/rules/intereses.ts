@@ -48,6 +48,7 @@ function toRow(e: InterestEvent): IrpfInteresRow {
     fxRate: e.gross.fxRate,
     eur: e.gross.eur,
     hasMissingFx: isFxMissing(e.gross),
+    fxManual: e.gross.fxManual === true,
     section: e.provenance.section,
     rowIndex: e.provenance.rowIndex,
   }
@@ -107,7 +108,7 @@ export function computeIntereses(doc: StatementDocument, taxYear: number): Inter
     notices.push({
       severity: 'warn',
       code: 'intereses-fx-missing',
-      message: `${missing.length} interés(es) sin tipo de cambio a euros (${pendingFx.map(formatPending).join(', ')}): fuera de la casilla 0027. Conviértelos con el tipo oficial de la fecha de abono y súmalos a mano.`,
+      message: `${missing.length} interés(es) sin tipo de cambio a euros (${pendingFx.map(formatPending).join(', ')}): fuera de la casilla 0027. Introduce el tipo oficial de cada fecha de abono en «Tipos de cambio que faltan», en el resumen, y se sumarán.`,
     })
   }
   if (eventsOutsideYear > 0) {

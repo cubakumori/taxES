@@ -83,6 +83,7 @@ function toRow(e: DeductibleFee): IrpfGastoRow {
     fxRate: missing ? 0 : e.amount.fxRate,
     eur: missing ? 0 : negate(e.amount.eur),
     hasMissingFx: missing,
+    fxManual: e.amount.fxManual === true,
     section: e.provenance.section,
     rowIndex: e.provenance.rowIndex,
   }
@@ -157,7 +158,7 @@ export function computeGastosAdministracionDeposito(
     notices.push({
       severity: 'warn',
       code: 'gastos-fx-missing',
-      message: `${custodia.rowsExcludedMissingFx} comisión(es) de custodia sin tipo de cambio a euros (${describePending(custodia.pendingFx)}). NO están incluidas en los gastos de administración y depósito (casilla ${GASTOS_CASILLA}), que por tanto están incompletos. Convierte cada importe con el tipo de cambio oficial del día del cargo; si los añades a la casilla ${GASTOS_CASILLA} y son de valores extranjeros, réstalos también de los rendimientos netos del extranjero en la deducción por doble imposición.`,
+      message: `${custodia.rowsExcludedMissingFx} comisión(es) de custodia sin tipo de cambio a euros (${describePending(custodia.pendingFx)}). NO están incluidas en los gastos de administración y depósito (casilla ${GASTOS_CASILLA}), que por tanto están incompletos. Introduce el tipo oficial de cada fecha en «Tipos de cambio que faltan», en el resumen, y se sumarán (también en la deducción por doble imposición).`,
     })
   }
 

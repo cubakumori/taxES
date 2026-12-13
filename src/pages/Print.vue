@@ -18,6 +18,9 @@ const dti = computed(() => summary.value?.dobleImposicionInternacional)
 const plusvalias = computed(() => summary.value?.plusvalias)
 const gastos = computed(() => summary.value?.gastos)
 const intereses = computed(() => summary.value?.intereses)
+/** Tipos introducidos a mano que usa este resumen, para dejar constancia en papel. */
+const manualRates = computed(() => store.fxToEnter.filter((i) => i.rate))
+const pendingRates = computed(() => store.fxToEnter.filter((i) => !i.rate).length)
 
 const ATTRIBUTION: Record<IrpfGastoAttribution, string> = {
   foreign: 'Extranjero',
@@ -227,7 +230,7 @@ function doPrint(): void {
           custodia sin tipo de cambio BCE no están incluidas
           (<template v-for="(p, i) in gastos.custodia.pendingFx" :key="p.currency"
             >{{ i > 0 ? ' · ' : '' }}{{ formatAmount(p.amount, p.currency) }}</template
-          >). Hay que convertirlas a mano.
+          >). Falta su tipo de cambio: introdúcelo en la app y vuelve a imprimir.
         </p>
         <p v-if="gastos.eventsOutsideYear > 0" class="small" style="margin-top: 0.25rem;">
           {{ gastos.eventsOutsideYear }} comisión(es) con fecha fuera del ejercicio no se han
@@ -292,7 +295,7 @@ function doPrint(): void {
           cambio BCE no están incluidos
           (<template v-for="(p, i) in intereses.pendingFx" :key="p.currency"
             >{{ i > 0 ? ' · ' : '' }}{{ formatAmount(p.amount, p.currency) }}</template
-          >). Hay que convertirlos a mano.
+          >). Falta su tipo de cambio: introdúcelo en la app y vuelve a imprimir.
         </p>
         <p v-if="intereses.eventsOutsideYear > 0" class="small" style="margin-top: 0.25rem;">
           {{ intereses.eventsOutsideYear }} interés(es) abonado(s) fuera del ejercicio no se han
@@ -403,7 +406,8 @@ function doPrint(): void {
           style="margin-top: 0.5rem; font-weight: 600;"
         >
           [ERROR] Totales incompletos: {{ plusvalias.rowsExcludedMissingFx }} venta(s) sin
-          tipo de cambio BCE no están incluidas (filas con «—»). Hay que calcularlas a mano.
+          tipo de cambio BCE no están incluidas (filas con «—»). Falta su tipo de cambio:
+          introdúcelo en la app y vuelve a imprimir.
         </p>
 
         <table class="grid" style="margin-top: 0.75rem;">
@@ -435,6 +439,38 @@ function doPrint(): void {
                 <td class="t-right num">{{ formatEur(r.acquisitionCostEur) }}</td>
                 <td class="t-right num">{{ formatEur(r.gainLossEur) }}</td>
               </template>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- Tipos de cambio introducidos a mano -->
+      <section v-if="manualRates.length > 0 || pendingRates > 0" class="avoid-break">
+        <h2>Tipos de cambio introducidos a mano</h2>
+        <p class="meta small" style="margin-bottom: 0.5rem;">
+          Divisas o fechas sin tipo publicado por el BCE. Los tipos los introdujo el usuario;
+          conviene guardar de dónde sale cada uno.
+          <template v-if="pendingRates > 0">
+            <strong>Quedan {{ pendingRates }} sin tipo: sus importes no están en los totales.</strong>
+          </template>
+        </p>
+        <table v-if="manualRates.length > 0" class="grid">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Divisa</th>
+              <th class="t-right">1 EUR =</th>
+              <th class="t-right">Importe afectado</th>
+              <th class="t-right">En euros</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in manualRates" :key="`${r.currency}|${r.date}`">
+              <td class="num">{{ r.date }}</td>
+              <td>{{ r.currency }}</td>
+              <td class="t-right num">{{ r.rate!.unitsPerEur.toLocaleString('es-ES', { maximumFractionDigits: 6 }) }}</td>
+              <td class="t-right num">{{ formatAmount(r.totalAmount, r.currency) }}</td>
+              <td class="t-right num">{{ formatEur(r.totalAmount / r.rate!.unitsPerEur) }}</td>
             </tr>
           </tbody>
         </table>

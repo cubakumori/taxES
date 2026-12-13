@@ -56,6 +56,8 @@ interface Lot {
   costPerUnitEur: number
   /** La compra no pudo convertirse a euros: `costPerUnitEur` no es fiable. */
   fxMissing: boolean
+  /** La compra se convirtió con un tipo de cambio introducido a mano. */
+  fxManual: boolean
 }
 
 /** Evento ordenable: trades y ROC dividends. */
@@ -78,6 +80,10 @@ function instrumentKey(inst: Instrument): string {
 
 function tradeFxMissing(t: TradeEvent): boolean {
   return isFxMissing(t.gross) || isFxMissing(t.commission)
+}
+
+function tradeFxManual(t: TradeEvent): boolean {
+  return t.gross.fxManual === true || t.commission.fxManual === true
 }
 
 /** Desplaza una fecha ISO válida `months` meses (admite negativos). */
@@ -228,6 +234,7 @@ export function computeFifoGains(
         quantityRemaining: t.quantity,
         costPerUnitEur: totalCostEur / t.quantity,
         fxMissing: tradeFxMissing(t),
+        fxManual: tradeFxManual(t),
       })
       // Mantenemos el instrumento más enriquecido (por si el primer buy vino
       // sin ISIN pero un buy posterior sí lo trae tras el merge).
@@ -270,6 +277,7 @@ export function computeFifoGains(
     let acquisitionCostEur = 0
     let hasIncompleteBasis = false
     let hasMissingFx = tradeFxMissing(t)
+    let usesManualFx = tradeFxManual(t)
     let acquisitionFrom: IsoDate | undefined
     let acquisitionTo: IsoDate | undefined
 
@@ -279,6 +287,7 @@ export function computeFifoGains(
         const take = Math.min(lot.quantityRemaining, remainingToSell)
         acquisitionCostEur += take * lot.costPerUnitEur
         if (lot.fxMissing) hasMissingFx = true
+        if (lot.fxManual) usesManualFx = true
         if (!acquisitionFrom || lot.date < acquisitionFrom) {
           acquisitionFrom = lot.date
         }
@@ -324,6 +333,7 @@ export function computeFifoGains(
         hasIncompleteBasis,
         antiElusionFlag: false,
         hasMissingFx: true,
+        usesManualFx,
       })
       continue
     }
@@ -385,6 +395,7 @@ export function computeFifoGains(
       hasIncompleteBasis,
       antiElusionFlag,
       hasMissingFx: false,
+      usesManualFx,
     })
   }
 
@@ -420,7 +431,7 @@ export function computeFifoGains(
     notices.push({
       severity: 'error',
       code: 'fifo-fx-missing',
-      message: `${missingFxSales.length} venta(s) sin tipo de cambio a euros: ${shown}${more}. No se puede calcular su resultado y NO están incluidas en los totales de plusvalías, que por tanto están incompletos. Calcula esas ventas a mano con el tipo oficial del BCE del día de cada operación (venta y compras).`,
+      message: `${missingFxSales.length} venta(s) sin tipo de cambio a euros: ${shown}${more}. No se puede calcular su resultado y NO están incluidas en los totales de plusvalías, que por tanto están incompletos. Introduce el tipo oficial de cada fecha (venta y compras) en «Tipos de cambio que faltan», en el resumen, y se calcularán.`,
     })
   }
 

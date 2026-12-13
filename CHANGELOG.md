@@ -26,6 +26,22 @@ Preparación para la Renta del ejercicio 2026: la app ya no aplica siempre las r
 - Normativa: fuentes `lirpf-art-14`, `lirpf-art-25` y `ayuda-intereses` (ayuda de Renta Web 2025, apartado 7.2.3.1)
 - 17 tests nuevos (parser en español e inglés, cálculo, CSV, store): 230 en total
 
+### Feature — Tipos de cambio introducidos a mano
+
+Los importes en divisas o fechas sin tipo del BCE (TWD, CNH…) ya no se quedan fuera de los totales sin remedio.
+
+- `src/lib/fx/manual.ts` (nuevo, puro): `applyManualFx()` convierte con los tipos del usuario los importes sin tipo de una copia del documento, justo antes del motor. Los extractos guardados no cambian. Nunca sustituye un tipo del BCE o de IBKR. Cada importe convertido así lleva `Money.fxManual`. Ajusta los avisos de divisa del parser y añade el aviso informativo `fx-manual-applied`
+- `collectFxToEnter()` lista lo que cambia el resumen del ejercicio, agrupado por divisa y fecha. Incluye las comisiones de custodia y de ADR, los intereses, las ventas y las compras (también de años anteriores) que forman el coste FIFO de lo vendido
+- Convenio del BCE: unidades de la divisa por 1 euro. Admite coma o punto decimal
+- Una sola lista para toda la app, guardada en IndexedDB (`src/lib/storage/manual-fx.ts`): un tipo es un dato de una fecha, no de una sesión, y sirve también para las compras de años anteriores
+- UI: apartado «Tipos de cambio que faltan» al principio del resumen. Abierto mientras quede algo pendiente, con el importe en euros resultante de cada tipo
+- Las filas de gastos, intereses y plusvalías convertidas con un tipo manual llevan la marca «manual», también en los CSV (columna nueva al final)
+- La vista imprimible lista los tipos introducidos
+- Los avisos de «sin tipo de cambio» remiten al nuevo apartado en vez de pedir el cálculo aparte
+- Export de sesión: campo opcional `manualFx` con los tipos que usan sus extractos; el formato sigue en `v: 1`. Al importar, solo rellena huecos: si ya hay un tipo para la misma divisa y fecha, se queda el actual. Los exports anteriores se siguen leyendo
+- Conceptos, «Divisas y tipo de cambio»: cómo y con qué fuente introducir un tipo
+- 26 tests nuevos (lectura del número, conversión y avisos, lista de pendientes con FIFO multi-año, store: guardado, recarga, export e import): 256 en total
+
 ### Fix
 
 - El resumen se genera también cuando el extracto solo trae intereses o gastos de custodia, sin dividendos ni ventas. Antes la app se quedaba en el estado parcial y esos importes no se veían

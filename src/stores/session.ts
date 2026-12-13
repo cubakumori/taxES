@@ -9,6 +9,10 @@
  * Export/import de sesiones completas como JSON (incluye ambos docs). La
  * importación va en dos pasos —leer/validar y aplicar— para que la UI pueda
  * pedir confirmación antes de sustituir una sesión guardada.
+ *
+ * Los tipos de cambio introducidos a mano (`@lib/fx/manual`) son una lista
+ * única para toda la app; se aplican sobre una copia de los documentos justo
+ * antes del motor de reglas.
  */
 
 import { defineStore } from 'pinia'
@@ -38,7 +42,19 @@ import {
   buildPlusvaliasCsv,
   buildSummaryByCountryCsv,
 } from '@lib/export/session-csv'
+import {
+  applyManualFx,
+  collectFxToEnter,
+  type FxToEnter,
+  isValidManualFxRate,
+  isValidUnitsPerEur,
+  type ManualFxRate,
+  manualFxKey,
+  mergeManualFxRates,
+  missingFxKeys,
+} from '@lib/fx/manual'
 import { applyRules, type IrpfSummary } from '@lib/rules'
+import { loadManualFxRates, saveManualFxRates } from '@lib/storage/manual-fx'
 import {
   deleteSession as dbDeleteSession,
   getActiveSessionId,
@@ -64,6 +80,12 @@ export interface SessionExportPayload {
   activityDoc: StatementDocument | null
   fileName: string | null
   lastFileType: IbkrFileType | null
+  /**
+   * Tipos de cambio introducidos a mano que usan los extractos de la sesión.
+   * Opcional: los exports anteriores no lo traen, y una versión antigua de
+   * taxES lo ignora al importar.
+   */
+  manualFx?: ManualFxRate[]
 }
 
 /**
@@ -90,6 +112,16 @@ const sessionExportShape = z.object({
   lastFileType: z
     .enum(['dividend-report', 'activity-statement', 'unknown'])
     .nullable(),
+  manualFx: z
+    .array(
+      z.object({
+        currency: z.string(),
+        date: z.string(),
+        unitsPerEur: z.number(),
+        enteredAt: z.string(),
+      }),
+    )
+    .optional(),
 })
 
 function parseJson(text: string): unknown {
@@ -133,6 +165,8 @@ function parsePlainExport(raw: unknown): SessionExportPayload {
     ...docs,
     fileName: shape.data.fileName,
     lastFileType: shape.data.lastFileType,
+    // Las entradas inválidas se descartan sin rechazar la sesión entera.
+    manualFx: (shape.data.manualFx ?? []).filter(isValidManualFxRate),
   }
 }
 
@@ -177,6 +211,10 @@ export const useSessionStore = defineStore('session', () => {
   // entera en cada cambio; no usar `.push()` ni mutar sus elementos.
   const savedSessions = shallowRef<StoredSession[]>([])
   const activeSessionId = ref<string | null>(null)
+
+  // Tipos de cambio a mano: lista única para toda la app. Se reasigna entera
+  // en cada cambio (mismo motivo que `savedSessions`).
+  const manualFxRates = shallowRef<ManualFxRate[]>([])
 
   const mergeResult = computed(() =>
     attempt('fusionar los extractos', () =>
@@ -249,13 +287,33 @@ export const useSessionStore = defineStore('session', () => {
           (e.kind === 'fee' && (e.feeType === 'custody' || e.feeType === 'adr-fee')),
       )
       if (!hasDeclarable) return null
-      return applyRules(d, {
-        priorDocs: otherYearDocs.value.prior,
+      const rates = manualFxRates.value
+      return applyRules(applyManualFx(d, rates), {
+        priorDocs: otherYearDocs.value.prior.map((p) => applyManualFx(p, rates)),
         laterDocs: otherYearDocs.value.later,
       })
     }),
   )
   const summary = computed<IrpfSummary | null>(() => summaryResult.value.value)
+
+  /**
+   * Importes sin tipo del BCE que cambian el resumen del ejercicio, agrupados
+   * por (divisa, fecha), con el tipo manual ya introducido si lo hay.
+   */
+  const fxToEnter = computed<FxToEnter[]>(() => {
+    const year = currentTaxYear.value
+    if (year === null) return []
+    return (
+      attempt('buscar importes sin tipo de cambio', () =>
+        collectFxToEnter(
+          mergedDoc.value,
+          otherYearDocs.value.prior,
+          year,
+          manualFxRates.value,
+        ),
+      ).value ?? []
+    )
+  })
 
   /**
    * Mensaje si la fusión o el motor de reglas lanzaron con los datos de la
@@ -275,6 +333,11 @@ export const useSessionStore = defineStore('session', () => {
     try {
       await migrateFromLocalStorage()
       await refreshSessions()
+      try {
+        manualFxRates.value = await loadManualFxRates()
+      } catch (err) {
+        console.error('No se pudieron leer los tipos de cambio manuales:', err)
+      }
       const activeId = await getActiveSessionId()
       if (activeId) {
         const s = await dbLoadSession(activeId)
@@ -461,6 +524,43 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   // -----------------------------------------------------------------------
+  // Tipos de cambio introducidos a mano
+  // -----------------------------------------------------------------------
+
+  function persistManualFx(next: ManualFxRate[]): void {
+    // Optimista: el resumen se recalcula ya; IndexedDB va detrás.
+    manualFxRates.value = next
+    saveManualFxRates(next).catch((err: unknown) => {
+      console.error('No se pudieron guardar los tipos de cambio manuales:', err)
+    })
+  }
+
+  /**
+   * Guarda (o corrige) el tipo de una divisa en una fecha, con el convenio del
+   * BCE: unidades de la divisa por 1 euro. Devuelve `false` si no es válido.
+   */
+  function setManualFxRate(currency: string, date: string, unitsPerEur: number): boolean {
+    const rate: ManualFxRate = {
+      currency,
+      date,
+      unitsPerEur,
+      enteredAt: new Date().toISOString(),
+    }
+    if (!isValidManualFxRate(rate) || !isValidUnitsPerEur(unitsPerEur)) return false
+    const key = manualFxKey(currency, date)
+    persistManualFx([
+      ...manualFxRates.value.filter((r) => manualFxKey(r.currency, r.date) !== key),
+      rate,
+    ])
+    return true
+  }
+
+  function removeManualFxRate(currency: string, date: string): void {
+    const key = manualFxKey(currency, date)
+    persistManualFx(manualFxRates.value.filter((r) => manualFxKey(r.currency, r.date) !== key))
+  }
+
+  // -----------------------------------------------------------------------
   // Import / Export JSON de sesión completa
   // -----------------------------------------------------------------------
 
@@ -503,6 +603,12 @@ export const useSessionStore = defineStore('session', () => {
       fileName: fileName.value,
       lastFileType: lastFileType.value,
     }
+    // Solo los tipos que usan los extractos de esta sesión.
+    const used = missingFxKeys([dividendDoc.value, activityDoc.value])
+    const manualFx = manualFxRates.value.filter((r) =>
+      used.has(manualFxKey(r.currency, r.date)),
+    )
+    if (manualFx.length > 0) payload.manualFx = manualFx
     return JSON.stringify(payload, null, 2)
   }
 
@@ -577,6 +683,13 @@ export const useSessionStore = defineStore('session', () => {
     lastFileType.value = payload.lastFileType
     errorMessage.value = null
     status.value = 'ready'
+    // Los tipos manuales del archivo solo rellenan huecos: si ya hay uno para
+    // la misma divisa y fecha, se queda el actual.
+    const incoming = payload.manualFx ?? []
+    if (incoming.length > 0) {
+      const merged = mergeManualFxRates(manualFxRates.value, incoming)
+      if (merged.length !== manualFxRates.value.length) persistManualFx(merged)
+    }
   }
 
   /** Cifra la sesión actual con una passphrase y devuelve el envelope JSON. */
@@ -601,6 +714,10 @@ export const useSessionStore = defineStore('session', () => {
     activeSessionId,
     currentTaxYear,
     currentAccountId,
+    manualFxRates,
+    fxToEnter,
+    setManualFxRate,
+    removeManualFxRate,
     init,
     loadFile,
     reset,

@@ -225,9 +225,8 @@ const countriesWithExcess = computed(() => {
           en la cifra de arriba
           (<span v-for="(p, i) in gastos.custodia.pendingFx" :key="p.currency" class="tabular-nums"
             >{{ i > 0 ? ' · ' : '' }}{{ p.amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} {{ p.currency }}</span
-          >). Conviértelas a mano con el tipo oficial del día de cada cargo y
-          súmalas antes de declarar; si son de valores extranjeros, réstalas
-          también del rendimiento neto del Paso 2.
+          >). Introduce el tipo de cada fecha en «Tipos de cambio que faltan», en
+          el resumen, antes de declarar: la app las sumará aquí y en el Paso 2.
         </div>
 
         <div
@@ -300,9 +299,8 @@ const countriesWithExcess = computed(() => {
             en la cifra de arriba
             (<span v-for="(p, i) in intereses.pendingFx" :key="p.currency" class="tabular-nums"
               >{{ i > 0 ? ' · ' : '' }}{{ p.amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} {{ p.currency }}</span
-            >). {{ intereses.rowsExcludedMissingFx === 1 ? 'Conviértelo' : 'Conviértelos' }} a mano
-            con el tipo oficial del día de cada abono y
-            {{ intereses.rowsExcludedMissingFx === 1 ? 'súmalo' : 'súmalos' }} antes de declarar.
+            >). Introduce el tipo de cada fecha en «Tipos de cambio que faltan», en
+            el resumen, antes de declarar.
           </div>
         </template>
       </section>
@@ -423,8 +421,9 @@ const countriesWithExcess = computed(() => {
             que <strong>no están incluidas</strong> en las cifras de abajo. Aparecen
             marcadas
           </template>
-          como «sin tipo de cambio» en el detalle del resumen principal; calcula su
-          resultado a mano antes de trasladar nada a Renta Web.
+          como «sin tipo de cambio» en el detalle del resumen principal. Introduce
+          los tipos que faltan en «Tipos de cambio que faltan», en el resumen, antes
+          de trasladar nada a Renta Web.
         </div>
 
         <p class="mt-4 text-sm text-slate-700">

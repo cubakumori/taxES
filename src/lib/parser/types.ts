@@ -48,6 +48,12 @@ export interface Money {
   fxRate: number
   /** Fecha del tipo de cambio. Normalmente coincide con la fecha del evento. */
   fxDate: IsoDate
+  /**
+   * `true` si el tipo lo introdujo el usuario a mano (divisa o fecha sin tipo
+   * del BCE). Nunca lo pone el parser: lo añade `applyManualFx` justo antes
+   * del motor de reglas, y no se guarda en los documentos.
+   */
+  fxManual?: boolean
 }
 
 /**

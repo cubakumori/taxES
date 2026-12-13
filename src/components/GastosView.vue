@@ -151,9 +151,8 @@ function rowClasses(r: IrpfGastoRow): string {
         <div class="text-red-800 mt-1">
           El BCE no publica tipo de cambio para esa divisa o fecha, así que su importe en
           euros no se puede calcular. <strong>No están sumadas en el total.</strong>
-          Conviértelas a mano con el tipo de cambio oficial del día de cada cargo y añádelas
-          al campo de gastos; si son de valores extranjeros, réstalas también de los
-          rendimientos netos del extranjero en la doble imposición.
+          Introduce el tipo de cambio oficial de cada fecha en «Tipos de cambio que faltan»,
+          al principio del resumen, y la app las sumará aquí y en la doble imposición.
         </div>
       </div>
     </div>
@@ -242,6 +241,12 @@ function rowClasses(r: IrpfGastoRow): string {
                 >
                   <AlertTriangle class="w-3 h-3" /> sin tipo de cambio
                 </span>
+                <span
+                  v-if="r.fxManual"
+                  class="ml-1 text-[10px] text-violet-800 bg-violet-100 px-1.5 py-0.5 rounded-full"
+                  title="Convertido con un tipo de cambio introducido a mano"
+                  >manual</span
+                >
               </td>
               <td class="pr-4 text-xs text-slate-600">{{ ATTRIBUTION[r.attribution] }}</td>
               <td class="text-xs text-slate-500 font-mono whitespace-nowrap">

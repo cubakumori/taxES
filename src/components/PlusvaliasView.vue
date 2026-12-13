@@ -116,8 +116,9 @@ function holdingWindow(r: IrpfGainLossRow): string {
           No hay tipo de cambio del BCE para la fecha de esas ventas o de las compras que
           las respaldan, así que su resultado en euros no se puede calcular.
           <strong>No están sumadas en los totales de arriba.</strong> Aparecen marcadas
-          como <span class="font-mono">sin tipo de cambio</span> en el detalle: calcúlalas
-          a mano con el tipo oficial del día antes de declarar.
+          como <span class="font-mono">sin tipo de cambio</span> en el detalle. Introduce el
+          tipo oficial de cada fecha (venta y compras) en «Tipos de cambio que faltan», al
+          principio del resumen, y la app calculará su resultado.
         </div>
       </div>
     </div>
@@ -220,6 +221,13 @@ function holdingWindow(r: IrpfGainLossRow): string {
                   title="Sin tipo de cambio BCE: resultado no calculado y fuera de los totales"
                 >
                   <AlertTriangle class="w-3 h-3" /> sin tipo de cambio
+                </span>
+                <span
+                  v-if="r.usesManualFx"
+                  class="inline-flex items-center gap-1 text-violet-800 bg-violet-100 px-2 py-0.5 rounded-full mr-1"
+                  title="La venta o alguna compra de su coste se convirtió con un tipo de cambio introducido a mano"
+                >
+                  tipo manual
                 </span>
                 <span
                   v-if="r.hasIncompleteBasis"

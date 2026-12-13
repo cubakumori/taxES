@@ -198,6 +198,11 @@ export function buildPlusvaliasCsv(plusvalias: IrpfGainLossSummary): string {
       label: 'Anti-elusión',
       format: (v) => (v ? 'sí' : ''),
     },
+    {
+      key: 'usesManualFx',
+      label: 'Tipo de cambio introducido a mano',
+      format: (v) => (v ? 'sí' : ''),
+    },
   ]
 
   return toCsv(rows, columns)
@@ -273,6 +278,11 @@ export function buildGastosCsv(gastos: IrpfGastosDeducibles): string {
       label: 'Fila de datos en la sección',
       format: (v) => String((v as number) + 1),
     },
+    {
+      key: 'fxManual',
+      label: 'Tipo de cambio introducido a mano',
+      format: (v) => (v ? 'sí' : ''),
+    },
   ]
 
   return toCsv(rows, columns)
@@ -318,6 +328,11 @@ export function buildInteresesCsv(intereses: IrpfIntereses): string {
       key: 'rowIndex',
       label: 'Fila de datos en la sección',
       format: (v) => String((v as number) + 1),
+    },
+    {
+      key: 'fxManual',
+      label: 'Tipo de cambio introducido a mano',
+      format: (v) => (v ? 'sí' : ''),
     },
   ]
   return toCsv(intereses.rows, columns)

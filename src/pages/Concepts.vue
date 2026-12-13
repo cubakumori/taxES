@@ -340,12 +340,25 @@ Casilla 0027 · Retenciones                       0,00 €</pre>
             hábil anterior si cae en festivo).
           </p>
           <p>
-            Si no hay tipo del BCE para una operación —una divisa que el BCE no
-            publica, o una fecha que los tipos incluidos en la app todavía no
-            cubren—, la app <strong>no inventa el importe</strong>: la venta
-            aparece marcada como «sin tipo de cambio», queda fuera de los
-            totales de plusvalías y un aviso te indica que debes calcularla a
-            mano con el tipo oficial del día.
+            Si no hay tipo del BCE para un importe —una divisa que el BCE no
+            publica, como el dólar taiwanés (TWD) o el yuan offshore (CNH), o
+            una fecha que los tipos incluidos en la app todavía no cubren—, la
+            app <strong>no inventa el importe</strong>: lo marca como «sin tipo
+            de cambio» y lo deja fuera de los totales (plusvalías, gastos de
+            custodia, intereses).
+          </p>
+          <p>
+            <strong>Tipos introducidos a mano</strong>: en el resumen, el
+            apartado «Tipos de cambio que faltan» lista cada divisa y fecha
+            pendiente con lo que afecta (una venta, las compras que forman su
+            coste, una comisión, un interés). Escribe cuántas unidades de la
+            divisa valía 1 euro ese día, como publica sus tipos el BCE, y la app
+            convierte esos importes y los suma. Cada importe convertido así
+            lleva la marca «manual» en el detalle, en los CSV y en la versión
+            imprimible. La app no puede comprobar esos tipos: usa uno oficial
+            de esa fecha (por ejemplo, el del banco central de la divisa) y
+            guarda de dónde lo sacaste. Si dudas qué fuente usar, consúltalo
+            con un asesor.
           </p>
           <p>
             Si tu cuenta IBKR tiene divisa base distinta de EUR (p. ej. USD),
@@ -741,7 +754,11 @@ Esta ganancia va a la base del ahorro.</pre>
               <strong>Divisas sin tipo del BCE</strong> (p. ej. el dólar
               taiwanés, TWD): la comisión no se puede pasar a euros, queda fuera
               del total y la app lo avisa con el importe pendiente por divisa.
-              Hay que convertirla a mano con el tipo oficial del día.
+              Puedes introducir el tipo oficial de cada fecha y la app la sumará
+              (ver
+              <RouterLink to="#divisas" class="text-blue-600 hover:underline"
+                >Divisas y tipo de cambio</RouterLink
+              >).
             </li>
           </ul>
           <p><strong>Ejemplo</strong> (sin otros rendimientos del capital mobiliario):</p>

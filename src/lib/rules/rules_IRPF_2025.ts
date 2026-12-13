@@ -28,6 +28,7 @@ import type {
 import { computeFifoGains } from './fifo'
 import { computeGastosAdministracionDeposito } from './gastos'
 import { computeIntereses } from './intereses'
+import { MANUAL_FX_WARNING_CODE } from '../fx/manual'
 import type {
   IrpfCasillaDividendos,
   IrpfCountrySummary,
@@ -236,6 +237,8 @@ export function applyRulesIrpf2025(
         code: 'parser-' + w.code,
         message: w.message,
       })
+    } else if (w.code === MANUAL_FX_WARNING_CODE) {
+      avisos.push({ severity: w.severity, code: w.code, message: w.message })
     }
   }
 
