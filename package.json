@@ -16,7 +16,8 @@
     "parse:sample": "tsx scripts/parse-sample.ts",
     "parse:activity": "tsx scripts/parse-activity.ts",
     "render:irpf": "tsx scripts/render-irpf.ts",
-    "fx:update": "tsx scripts/update-bce-rates.ts"
+    "fx:update": "tsx scripts/update-bce-rates.ts",
+    "deploy:package": "tsx scripts/package-release.ts"
   },
   "dependencies": {
     "express": "^4.19.2",

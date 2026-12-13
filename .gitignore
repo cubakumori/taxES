@@ -1,5 +1,7 @@
 node_modules
 dist
+# Paquetes para subir a un servidor (npm run deploy:package)
+release/
 .env
 .env.local
 .DS_Store

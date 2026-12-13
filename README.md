@@ -66,7 +66,10 @@ npm start          # producción: sirve dist/ + /api/health
 npm run typecheck  # vue-tsc --noEmit
 npm test           # suite Vitest
 npm run fx:update  # refresca src/lib/fx/bce-rates.json desde el BCE
+npm run deploy:package -- --since 1.3.0  # paquete para actualizar un servidor propio
 ```
+
+Para instalar o actualizar taxES en tu propio servidor (hosting estático o Express), `npm run deploy:package` deja en `release/` un .zip con lo que hay que subir y un `LEEME.md` con los pasos; con `--since <versión>`, solo lo que cambió desde esa versión. La web pública no lo necesita: Cloudflare Pages despliega en cada push.
 
 ---
 

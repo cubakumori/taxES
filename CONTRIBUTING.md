@@ -31,6 +31,7 @@ npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
 npm test            # Suite Vitest (277 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
+npm run deploy:package -- --since 1.3.0   # Paquete para actualizar un servidor propio
 npm run parse:sample      # Parsea un DividendReport.csv de samples/
 npm run parse:activity    # Parsea un Informe de Actividad.csv de samples/
 npm run render:irpf       # Imprime por consola el resumen IRPF contra samples/
@@ -203,6 +204,27 @@ Build command `npm run build`, publish directory `dist`. Los ficheros `public/_h
 - SPA fallback `/* /index.html 200` para que `vue-router` (modo history) no devuelva 404 al recargar rutas.
 
 Cloudflare Pages: variable de entorno `NODE_VERSION=20`, framework preset `None`, build command `npm run build`, output `dist`. Sin más config.
+
+### C) Paquete para subir a un servidor propio
+
+Cloudflare Pages no lo necesita: despliega solo en cada push a `main`. Para un servidor propio (hosting estático por FTP o SFTP, o la instalación con Express):
+
+```bash
+npm run deploy:package                    # paquete completo: instalación nueva
+npm run deploy:package -- --since 1.3.0   # solo lo que cambió desde la v1.3.0
+```
+
+`scripts/package-release.ts` compila la versión actual y deja en `release/` (ignorada por git) una carpeta y su .zip con:
+
+- `web/`: los ficheros de la web (`dist/` en la instalación con Express), más `version.json` con la versión, para saber después qué hay instalado.
+- `servidor/`: `server.ts`, `api/`, `package.json`, `package-lock.json`, `tsconfig.json` y `.env.example`. Con `--since`, solo los que cambiaron.
+- `ELIMINAR.txt` (con `--since`): ficheros que sobran en el servidor.
+- `manifest.json`: huella SHA-256 de cada fichero de la web.
+- `LEEME.md`: los pasos para cada canal, en el orden que evita servir un `index.html` que pida ficheros aún no subidos. Dice también si hay que ejecutar `npm ci`.
+
+Con `--since`, el script compila también la versión indicada (su etiqueta `vX.Y.Z`) en una carpeta temporal y compara fichero a fichero; si las dependencias no cambiaron, reutiliza `node_modules`. Se niega a empaquetar con cambios sin commit (`--allow-dirty` para forzarlo). La versión del paquete sale de `git describe`: `1.4.0` si HEAD está etiquetado, `1.3.0-2-gdcce591` si no.
+
+Un cambio en código compartido cambia la huella de casi todos los ficheros JavaScript, así que el paquete de actualización a menudo lleva casi toda la web. Lo que ahorra es sobre todo saber qué borrar y en qué orden subir.
 
 ### Regla importante
 

@@ -31,6 +31,14 @@ Lo que produce una cuenta con varios titulares se reparte entre ellos según su 
 - El FX Income Worksheet se describía como «tipo de cambio que IBKR aplicó evento a evento»: en realidad calcula las ganancias y pérdidas por cambio de divisa. Corregido, con lo que aporta (diferencias de cambio y conversiones USD→TWD de la custodia)
 - El 1042-S y el NR4 se presentan como prueba del impuesto pagado fuera, que es lo que se deduce por doble imposición
 
+### Infra — Paquete para subir a un servidor propio
+
+- `npm run deploy:package` (nuevo, `scripts/package-release.ts`): compila y deja en `release/` un .zip con lo que hay que subir a un servidor propio, de hosting estático o con Express, y un `LEEME.md` con los pasos. Con `-- --since 1.3.0`, solo lo que cambió desde esa versión, más la lista de ficheros que sobran (`ELIMINAR.txt`) y si hace falta `npm ci`
+- Para comparar, compila la versión antigua desde su etiqueta en una carpeta temporal; reutiliza `node_modules` si las dependencias no cambiaron. No empaqueta con cambios sin commit
+- El paquete añade a la web un `version.json` con la versión y el commit, para saber qué hay instalado antes de actualizar
+- Cloudflare Pages no lo necesita: despliega solo en cada push
+- Comprobado: el paquete desde la 1.3.0 y el completo se generan bien, y la instalación con Express arranca a partir del completo (`/`, `/conceptos` y `/api/health` responden)
+
 ### Decisiones — Sin conexión directa con IBKR
 
 - Leer los datos de IBKR por su Flex Web Service (como hace Constance) no encaja en la web pública: el servicio no envía cabeceras CORS, así que una página no puede leer su respuesta. Haría falta un servidor intermedio por el que pasarían el token y el extracto completo, y eso rompe la promesa de que los datos no salen del navegador. Queda en ROADMAP («Futuro»), atado a una versión que corra en el ordenador del usuario
