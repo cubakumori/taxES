@@ -28,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (206 tests actualmente)
+npm test            # Suite Vitest (213 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run parse:sample      # Parsea un DividendReport.csv de samples/
@@ -62,7 +62,7 @@ Capas:
 | Capa | Carpeta | Qué contiene |
 |---|---|---|
 | Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger + `schema.ts` (validación zod de los documentos importados) |
-| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `normativa.ts` (fuentes oficiales y vigencia), convenios, country names |
+| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `engines.ts` (registro de motores y elección por ejercicio), `normativa.ts` (fuentes oficiales por ejercicio), convenios, country names |
 | FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON cargado bajo demanda + lookup con fallback a día hábil anterior). Sin tipo, el importe queda marcado (`isFxMissing`) y no se calcula |
 | Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones |
 | Crypto | `src/lib/crypto/` | Envelope AES-GCM + PBKDF2 para el backup portable (Web Crypto, sin deps) |
@@ -108,9 +108,9 @@ Capas:
 1. Copiar `src/lib/rules/rules_IRPF_2025.ts` a `rules_IRPF_2026.ts`. Cambiar `RULES_VERSION` y `RULES_TAX_YEAR`.
 2. Revisar `src/lib/rules/treaty-rates.ts`: si algún convenio cambió con un protocolo, crear `treaty-rates_2026.ts` y usarlo desde el nuevo motor.
 3. Actualizar la lógica según el Manual de Renta del ejercicio (casillas nuevas, tramos, etc.).
-4. En `src/lib/rules/normativa.ts`, añadir `NORMATIVA_IRPF_2026` con las fuentes del ejercicio (Orden del modelo 100 en el BOE, Manual Práctico, ayuda de Renta Web: sus URLs llevan el año) y la fecha `verifiedOn`, y apuntar `NORMATIVA_VIGENTE` a ella. Las vistas enlazan las fuentes por `id` con `FuenteLinks`, así que no hay que tocarlas.
+4. En `src/lib/rules/normativa.ts`, añadir `NORMATIVA_IRPF_2026` con las fuentes del ejercicio (Orden del modelo 100 en el BOE, Manual Práctico, ayuda de Renta Web: sus URLs llevan el año) y la fecha `verifiedOn`. Las vistas enlazan las fuentes por `id` con `FuenteLinks`, así que no hay que tocarlas.
 5. **Duplicar los tests** en `rules_IRPF_2026.test.ts` con fixtures adaptadas.
-6. En el store, seleccionar el motor según `doc.taxYear` (requeriría refactor: hoy está hardcoded a 2025, y el motor emite el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio).
+6. Registrar motor y ficha en `RULES_ENGINES` (`src/lib/rules/engines.ts`). `applyRules()` lo elegirá para los extractos de ese ejercicio; los de ejercicios sin motor siguen usando el más cercano, con el aviso `rules-year-mismatch`.
 7. El motor FIFO (`src/lib/rules/fifo.ts`) es agnóstico al ejercicio y se reutiliza; si cambia la regla anti-elusión (ventanas 2m / 1a) sí tocaría parametrizarlo.
 
 ### Añadir un broker nuevo (p. ej. Degiro)

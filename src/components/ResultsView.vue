@@ -288,7 +288,7 @@ onUnmounted(() => {
         <p v-if="store.fileName" class="text-xs text-slate-400 mt-0.5 font-mono">
           {{ store.fileName }}
         </p>
-        <NormativaStatus class="mt-1" />
+        <NormativaStatus class="mt-1" :tax-year="summary.motorReglasEjercicio" />
       </div>
       <div class="flex gap-2 flex-wrap">
         <RouterLink
@@ -422,7 +422,11 @@ onUnmounted(() => {
     </section>
 
     <!-- Gastos de administración y depósito (casilla 0037) -->
-    <GastosView v-if="summary.gastos" :gastos="summary.gastos" />
+    <GastosView
+      v-if="summary.gastos"
+      :gastos="summary.gastos"
+      :tax-year="summary.motorReglasEjercicio"
+    />
 
     <!-- Doble imposición -->
     <section class="bg-white rounded-xl border border-slate-200 p-6">

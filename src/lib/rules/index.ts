@@ -13,10 +13,16 @@ export type { TreatyInfo } from './treaty-rates'
 export { computeIbkrEquivalence } from './ibkr-equivalence'
 export type { IbkrEquivalenceView } from './ibkr-equivalence'
 export { getCountryName, COUNTRY_NAMES_ES } from './country-names'
+export { NORMATIVA_IRPF_2025 } from './normativa'
+export type { FuenteId, FuenteNormativa, NormativaInfo } from './normativa'
 export {
+  applyRules,
   checkRulesFreshness,
   getFuente,
-  NORMATIVA_IRPF_2025,
-  NORMATIVA_VIGENTE,
-} from './normativa'
-export type { FuenteId, FuenteNormativa, NormativaInfo, RulesFreshness } from './normativa'
+  getNormativa,
+  getRulesVersion,
+  LATEST_RULES_TAX_YEAR,
+  RULES_ENGINES,
+  selectRulesEngine,
+} from './engines'
+export type { RulesEngine, RulesFreshness, RulesOptions, RulesSelection } from './engines'

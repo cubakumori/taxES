@@ -37,7 +37,7 @@ import {
   buildPlusvaliasCsv,
   buildSummaryByCountryCsv,
 } from '@lib/export/session-csv'
-import { applyRulesIrpf2025, type IrpfSummary } from '@lib/rules'
+import { applyRules, type IrpfSummary } from '@lib/rules'
 import {
   deleteSession as dbDeleteSession,
   getActiveSessionId,
@@ -244,7 +244,7 @@ export const useSessionStore = defineStore('session', () => {
         (e) => e.kind === 'trade' && e.side === 'sell',
       )
       if (!hasDividends && !hasSells) return null
-      return applyRulesIrpf2025(d, {
+      return applyRules(d, {
         priorDocs: otherYearDocs.value.prior,
         laterDocs: otherYearDocs.value.later,
       })

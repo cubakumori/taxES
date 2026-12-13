@@ -91,18 +91,9 @@ export function applyRulesIrpf2025(
     }
   }
 
+  // Si el extracto no es de 2025, `applyRules()` (engines.ts) añade el aviso
+  // `rules-year-mismatch`: aquí se calcula igual, con las reglas de 2025.
   const avisos: IrpfNotice[] = []
-
-  // Hoy solo existe el motor de 2025 y la app lo aplica a cualquier extracto.
-  // Para otro ejercicio las cifras salen de los mismos cálculos, pero la
-  // numeración de casillas y los límites de convenio pueden no coincidir.
-  if (taxYear !== RULES_TAX_YEAR) {
-    avisos.push({
-      severity: 'warn',
-      code: 'rules-year-mismatch',
-      message: `Este extracto es del ejercicio ${taxYear}, pero taxES solo incluye las reglas del ejercicio ${RULES_TAX_YEAR} y son las que se han aplicado. Los números de casilla y los límites de convenio pueden ser distintos en ${taxYear}: contrástalos con el Manual Práctico de Renta de ese año antes de usar estas cifras.`,
-    })
-  }
 
   // --- Casilla 0029 ---
   const ingresosIntegros = dividends.reduce((s, d) => s + d.gross.eur, 0)
@@ -271,6 +262,7 @@ export function applyRulesIrpf2025(
     avisos,
     generadoEl: new Date().toISOString(),
     motorReglasVersion: RULES_VERSION,
+    motorReglasEjercicio: RULES_TAX_YEAR,
     parserVersion: doc.parserVersion,
   }
 }

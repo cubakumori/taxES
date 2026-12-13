@@ -47,7 +47,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Frontend**: Vite 7 + Vue 3 + TypeScript + Tailwind CSS 4 + Pinia + vue-router + lucide-vue-next.
 - **Backend mínimo**: Express (Node) en el mismo proceso que Vite vía `server.ts` (corre con `tsx`). En producción aplica `helmet` con CSP estricta (`default-src 'self'`, sin `unsafe-eval`). Sin lock-in a ningún PaaS; deployable en un VPS genérico con `node server.ts`, en un hosting estático (Cloudflare Pages, Netlify, etc.) servido directamente desde `dist/`, o como zip portable.
 - **Despliegue estático**: `public/_headers` y `public/_redirects` replican la CSP de `helmet` y el SPA fallback de `vue-router` para hostings tipo Cloudflare Pages, donde no hay Express. La política de seguridad es la misma en ambos canales.
-- **Tests**: Vitest (206 tests: lógica pura y store).
+- **Tests**: Vitest (213 tests: lógica pura y store).
 - **Cifrado**: Web Crypto API nativa (sin dependencias externas) para el backup portable.
 - **FX**: Tipos de cambio del BCE incluidos como JSON y cargados bajo demanda (no pesan en el arranque). `npm run fx:update` descarga la última versión; un workflow de GitHub Actions lo hace cada lunes.
 

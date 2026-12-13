@@ -6,7 +6,7 @@ import { formatEur, formatPct } from '@utils/format'
 import {
   checkRulesFreshness,
   getCountryName,
-  NORMATIVA_VIGENTE,
+  getNormativa,
   type IrpfGastoAttribution,
   type IrpfGastoRow,
 } from '@lib/rules'
@@ -87,9 +87,14 @@ const today = computed(() => {
   })
 })
 
-const normativaVerifiedOn = new Date(
-  `${NORMATIVA_VIGENTE.verifiedOn}T00:00:00`,
-).toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })
+const normativa = computed(() => getNormativa(summary.value?.motorReglasEjercicio))
+const normativaVerifiedOn = computed(() =>
+  new Date(`${normativa.value.verifiedOn}T00:00:00`).toLocaleDateString('es-ES', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  }),
+)
 const rulesFreshness = checkRulesFreshness(new Date())
 
 /** Ordenamos el desglose por bruto desc para que lo relevante salga arriba. */
@@ -153,7 +158,7 @@ function doPrint(): void {
         </p>
         <p class="meta small">
           Generado el {{ today }} · taxES · motor {{ summary.motorReglasVersion }}
-          · normativa IRPF {{ NORMATIVA_VIGENTE.taxYear }} comprobada el
+          · normativa IRPF {{ normativa.taxYear }} comprobada el
           {{ normativaVerifiedOn }}
         </p>
         <p v-if="rulesFreshness.outdated" class="meta small">

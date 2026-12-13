@@ -38,7 +38,7 @@ const countriesWithExcess = computed(() => {
         Paso a paso para volcar los números del resumen IRPF en el formulario
         oficial de la AEAT.
       </p>
-      <NormativaStatus class="mt-2" />
+      <NormativaStatus class="mt-2" :tax-year="summary?.motorReglasEjercicio" />
     </header>
 
     <!-- Sin datos -->
@@ -208,7 +208,7 @@ const countriesWithExcess = computed(() => {
             (art. 26.1.a LIRPF); no incluyen las comisiones de compraventa, que
             ya están en las plusvalías.
           </template>
-          <FuenteLinks :ids="['ayuda-dividendos']" />
+          <FuenteLinks :ids="['ayuda-dividendos']" :tax-year="summary.motorReglasEjercicio" />
         </p>
 
         <div
@@ -314,7 +314,10 @@ const countriesWithExcess = computed(() => {
           Renta Web deduce la menor de dos cantidades: ese impuesto satisfecho,
           o lo que pagarías en España por esa renta (tu tipo medio del ahorro ×
           el rendimiento neto extranjero).
-          <FuenteLinks :ids="['ayuda-doble-imposicion', 'manual-doble-imposicion']" />
+          <FuenteLinks
+            :ids="['ayuda-doble-imposicion', 'manual-doble-imposicion']"
+            :tax-year="summary.motorReglasEjercicio"
+          />
         </p>
       </section>
 

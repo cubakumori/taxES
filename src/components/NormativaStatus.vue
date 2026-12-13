@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AlertTriangle, BookOpen, ExternalLink } from 'lucide-vue-next'
-import { checkRulesFreshness, NORMATIVA_VIGENTE, RULES_VERSION } from '@lib/rules'
+import { checkRulesFreshness, getNormativa, getRulesVersion } from '@lib/rules'
 
 /**
  * - `alert`: solo se pinta si la app está atrasada respecto al calendario.
  * - `compact`: una línea con el ejercicio y la fecha de comprobación (+ aviso).
  * - `full`: además, la lista de fuentes oficiales y por qué no se actualiza sola.
+ *
+ * `taxYear`: ejercicio de las reglas aplicadas a un resumen
+ * (`summary.motorReglasEjercicio`); sin él, las del motor más reciente.
  */
-const props = withDefaults(defineProps<{ variant?: 'alert' | 'compact' | 'full' }>(), {
-  variant: 'compact',
-})
+const props = withDefaults(
+  defineProps<{ variant?: 'alert' | 'compact' | 'full'; taxYear?: number }>(),
+  { variant: 'compact', taxYear: undefined },
+)
 
-const normativa = NORMATIVA_VIGENTE
+const normativa = computed(() => getNormativa(props.taxYear))
+const rulesVersion = computed(() => getRulesVersion(props.taxYear))
 const freshness = computed(() => checkRulesFreshness(new Date()))
 
 const verifiedOnLabel = computed(() =>
-  new Date(`${normativa.verifiedOn}T00:00:00`).toLocaleDateString('es-ES', {
+  new Date(`${normativa.value.verifiedOn}T00:00:00`).toLocaleDateString('es-ES', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -67,7 +72,7 @@ const showBody = computed(() => props.variant !== 'alert')
     <div v-else-if="variant === 'full'" class="space-y-3">
       <p>
         taxES aplica las reglas del <strong>IRPF {{ normativa.taxYear }}</strong> (motor
-        <code class="font-mono text-xs bg-slate-100 px-1 rounded">{{ RULES_VERSION }}</code>),
+        <code class="font-mono text-xs bg-slate-100 px-1 rounded">{{ rulesVersion }}</code>),
         comprobadas por última vez el <strong>{{ verifiedOnLabel }}</strong> contra estas
         fuentes oficiales:
       </p>

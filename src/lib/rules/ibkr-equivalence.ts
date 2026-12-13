@@ -4,7 +4,7 @@
  * US / Non-US, sin filtro de año fiscal). Sirve para que el usuario pueda
  * contrastar al céntimo su extracto con lo que calcula la app.
  *
- * NO es una vista fiscal: para el IRPF español usar `applyRulesIrpf2025`.
+ * NO es una vista fiscal: para el IRPF español usar `applyRules`.
  */
 
 import type {

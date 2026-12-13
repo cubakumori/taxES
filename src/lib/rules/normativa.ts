@@ -10,11 +10,11 @@
  * nuevo modelo 100 (Orden en el BOE) y el Manual Práctico de Renta.
  *
  * Al añadir `rules_IRPF_YYYY.ts`, añadir aquí su ficha con las fuentes del
- * ejercicio y la fecha de comprobación (un test lo exige).
+ * ejercicio y la fecha de comprobación, y asociarla al motor en `engines.ts`
+ * (un test exige que cada motor tenga la suya).
  */
 
 import type { IsoDate } from '../parser/types'
-import { RULES_TAX_YEAR } from './rules_IRPF_2025'
 
 export type FuenteId =
   | 'orden-modelo-100'
@@ -110,46 +110,4 @@ export const NORMATIVA_IRPF_2025: NormativaInfo = {
       usedFor: 'Topes de retención por país',
     },
   ],
-}
-
-/** Ficha de la normativa que aplica el motor activo. */
-export const NORMATIVA_VIGENTE: NormativaInfo = NORMATIVA_IRPF_2025
-
-/**
- * Fuente oficial del motor activo, para enlazarla junto a la cifra que
- * justifica. Así las URLs de cada ejercicio viven en un solo sitio.
- */
-export function getFuente(id: FuenteId): FuenteNormativa {
-  const fuente = NORMATIVA_VIGENTE.sources.find((s) => s.id === id)
-  if (!fuente) throw new Error(`Fuente normativa desconocida: ${id}`)
-  return fuente
-}
-
-export interface RulesFreshness {
-  /** Ejercicio de las reglas incluidas en la app. */
-  rulesTaxYear: number
-  /**
-   * Último ejercicio cerrado en la fecha consultada: el que se declara en la
-   * campaña de Renta de ese año natural.
-   */
-  latestClosedTaxYear: number
-  /** `true` si ya ha cerrado un ejercicio posterior al de las reglas. */
-  outdated: boolean
-}
-
-/**
- * Compara el ejercicio de las reglas con el calendario. No necesita red: en
- * cuanto termina un ejercicio posterior al de las reglas, la app está
- * atrasada para la siguiente declaración, publique la AEAT cuando publique.
- */
-export function checkRulesFreshness(
-  today: Date,
-  rulesTaxYear: number = RULES_TAX_YEAR,
-): RulesFreshness {
-  const latestClosedTaxYear = today.getFullYear() - 1
-  return {
-    rulesTaxYear,
-    latestClosedTaxYear,
-    outdated: latestClosedTaxYear > rulesTaxYear,
-  }
 }

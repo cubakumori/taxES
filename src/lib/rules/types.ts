@@ -268,5 +268,10 @@ export interface IrpfSummary {
   avisos: IrpfNotice[]
   generadoEl: string
   motorReglasVersion: string
+  /**
+   * Ejercicio de las reglas aplicadas. Coincide con `taxYear` salvo que taxES
+   * no tenga reglas de ese ejercicio (aviso `rules-year-mismatch`).
+   */
+  motorReglasEjercicio: number
   parserVersion: string
 }

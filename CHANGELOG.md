@@ -8,6 +8,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Feature — Motor de reglas según el ejercicio del extracto
+
+Preparación para la Renta del ejercicio 2026: la app ya no aplica siempre las reglas de 2025, sino las del ejercicio de cada extracto.
+
+- `src/lib/rules/engines.ts` (nuevo): registro `RULES_ENGINES` con cada motor (`rules_IRPF_YYYY.ts`), su versión y su ficha de normativa. `applyRules()` aplica el del ejercicio del extracto; si taxES aún no lo tiene, aplica el más reciente anterior (o el más antiguo, para ejercicios previos a todos) y antepone el aviso `rules-year-mismatch`, que pasa del motor de 2025 al selector
+- `IrpfSummary.motorReglasEjercicio`: ejercicio de las reglas aplicadas. El estado de la normativa, los enlaces a fuentes del resumen y la guía Renta Web, y la vista imprimible muestran los de ese ejercicio, no los del motor más reciente
+- `getNormativa()`, `getRulesVersion()`, `getFuente()` y `checkRulesFreshness()` toman el ejercicio del registro; desaparece `NORMATIVA_VIGENTE`
+- 7 tests nuevos (selección con dos motores, aviso con los ejercicios disponibles, coherencia del registro): 213 en total
+
 ## [1.2.0] — 2026-12-13
 
 Correcciones de una revisión completa de seguridad y de código (12 hallazgos), más un fallo de persistencia descubierto al verificarlas. Además, cálculo de los gastos de administración y depósito deducibles (casilla 0037), y registro de la normativa aplicada con sus fuentes oficiales y aviso cuando las reglas se quedan atrasadas.

@@ -86,22 +86,7 @@ describe('applyRulesIrpf2025', () => {
     const doc = parseIbkrDividendReport(DIVIDEND_REPORT_BASIC_2025)
     const irpf = applyRulesIrpf2025(doc)
     expect(irpf.motorReglasVersion).toMatch(/^IRPF_2025/)
-  })
-})
-
-describe('applyRulesIrpf2025 — ejercicio distinto de 2025', () => {
-  it('no avisa cuando el extracto es de 2025', () => {
-    const irpf = applyRulesIrpf2025(parseIbkrDividendReport(DIVIDEND_REPORT_BASIC_2025))
-    expect(irpf.avisos.some((a) => a.code === 'rules-year-mismatch')).toBe(false)
-  })
-
-  it('avisa (warn) cuando se aplica a un extracto de otro ejercicio', () => {
-    const doc2024 = parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_BUYS_2024)
-    const irpf = applyRulesIrpf2025(doc2024)
-    const notice = irpf.avisos.find((a) => a.code === 'rules-year-mismatch')
-    expect(notice?.severity).toBe('warn')
-    expect(notice?.message).toContain('2024')
-    expect(notice?.message).toContain('2025')
+    expect(irpf.motorReglasEjercicio).toBe(2025)
   })
 })
 

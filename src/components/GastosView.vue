@@ -11,7 +11,11 @@ import { formatEur } from '@utils/format'
 import TermInfo from './TermInfo.vue'
 import FuenteLinks from './FuenteLinks.vue'
 
-const props = defineProps<{ gastos: IrpfGastosDeducibles }>()
+const props = defineProps<{
+  gastos: IrpfGastosDeducibles
+  /** Ejercicio de las reglas aplicadas, para enlazar las fuentes de ese año. */
+  taxYear?: number
+}>()
 
 const custodia = computed(() => props.gastos.custodia)
 const adr = computed(() => props.gastos.adr)
@@ -254,7 +258,7 @@ function rowClasses(r: IrpfGastoRow): string {
       comisiones de compraventa no van aquí: ya forman parte de los valores de adquisición
       y transmisión de las plusvalías. Los intereses de margen y otras tarifas no son
       deducibles.
-      <FuenteLinks :ids="['lirpf-art-26', 'manual-gastos']" />
+      <FuenteLinks :ids="['lirpf-art-26', 'manual-gastos']" :tax-year="taxYear" />
     </p>
   </section>
 </template>

@@ -7,9 +7,13 @@ import { getFuente, type FuenteId } from '@lib/rules'
  * (`src/lib/rules/normativa.ts`). Los títulos y las URLs llevan el ejercicio,
  * así que viven allí y no en cada vista.
  */
-const props = defineProps<{ ids: FuenteId[] }>()
+const props = defineProps<{
+  ids: FuenteId[]
+  /** Ejercicio de las reglas (`summary.motorReglasEjercicio`); por defecto, el más reciente. */
+  taxYear?: number
+}>()
 
-const fuentes = computed(() => props.ids.map(getFuente))
+const fuentes = computed(() => props.ids.map((id) => getFuente(id, props.taxYear)))
 </script>
 
 <template>

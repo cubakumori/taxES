@@ -26,7 +26,6 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 ## Próximos ejercicios
 
 - [ ] `rules_IRPF_2024.ts` / `rules_IRPF_2026.ts` cuando haya necesidad real (el motor ya está versionado, la estructura permite duplicar)
-- [ ] Selección automática del motor por `doc.taxYear` (hoy está hardcoded a 2025; se muestra el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio)
 - [ ] Revisión anual de la normativa, cada primavera (marzo: Orden del modelo 100 en el BOE; abril: Manual Práctico y ayuda de Renta Web): comprobar casillas, topes y criterios contra las fuentes de `src/lib/rules/normativa.ts`, añadir la ficha del ejercicio nuevo y actualizar `verifiedOn`. La app ya avisa al usuario por calendario (`checkRulesFreshness`)
 - [ ] Automatizar esa revisión en el flujo de desarrollo, nunca en la app: una tarea programada (GitHub Actions o similar) que en marzo-mayo descargue las fuentes de `normativa.ts`, detecte cambios y abra un issue o PR con la propuesta para revisar a mano. Puede apoyarse en la «Asistencia con IA» de Futuro
 
