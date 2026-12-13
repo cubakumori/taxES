@@ -48,8 +48,12 @@ Archivo IBKR (CSV)  →  parser cliente  →  StatementDocument (normalizado)
                    priorDocs (mismo accountId, años anteriores en IDB)
                    laterDocs (años posteriores: solo recompras anti-elusión)
                                             ↓
+                   tipos de cambio manuales (applyManualFx: solo importes sin tipo)
+                                            ↓
                                       motor de reglas (rules_IRPF_YYYY)
                                          ├─ dividendos + doble imposición
+                                         ├─ intereses (casilla 0027)
+                                         ├─ gastos de administración y depósito (0037)
                                          └─ FIFO plusvalías/minusvalías
                                             ↓
                                       IrpfSummary (casillas + avisos)
@@ -64,7 +68,7 @@ Capas:
 | Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger + `schema.ts` (validación zod de los documentos importados) |
 | Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `intereses.ts` (casilla 0027), `engines.ts` (registro de motores y elección por ejercicio), `normativa.ts` (fuentes oficiales por ejercicio), convenios, country names |
 | FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON cargado bajo demanda + lookup con fallback a día hábil anterior). Sin tipo, el importe queda marcado (`isFxMissing`) y no se calcula. `manual.ts`: tipos introducidos a mano por el usuario (puro, sin el histórico BCE: lo importa el store) |
-| Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones |
+| Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones + tipos de cambio manuales (`manual-fx.ts`, almacén `meta`) |
 | Crypto | `src/lib/crypto/` | Envelope AES-GCM + PBKDF2 para el backup portable (Web Crypto, sin deps) |
 | Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías · gastos de custodia · intereses) |
 | UI | `src/components/`, `src/pages/` | Vue 3 Composition API + Pinia + Tailwind 4 |

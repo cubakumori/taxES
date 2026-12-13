@@ -59,9 +59,11 @@ const store = useSessionStore()
             <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-sm"
               >DividendReport.csv</code
             >
-            anual de Interactive Brokers y obtén los importes listos para volcar
-            en Renta Web: casilla 0029, deducción por doble imposición, detalle
-            por país y avisos de retenciones excesivas.
+            y el Informe de Actividad anuales de Interactive Brokers y obtén los
+            importes listos para volcar en Renta Web: dividendos (casilla 0029),
+            intereses (0027), gastos de custodia (0037), deducción por doble
+            imposición y plusvalías FIFO, con detalle por país y avisos de
+            retenciones excesivas.
           </p>
         </div>
         <UploadZone />

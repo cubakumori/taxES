@@ -195,12 +195,13 @@ const canShowSummary = computed(() => store.summary !== null)
               <span
                 v-else
                 class="text-[10px] uppercase tracking-wide text-amber-700 font-medium"
-                >necesario si hubo ventas</span
+                >necesario para ventas, custodia e intereses</span
               >
             </div>
             <p class="text-xs text-slate-600 mt-0.5">
-              Trades (compras y ventas), comisiones, movimientos de caja e ISINs.
-              Imprescindible para el cálculo FIFO de plusvalías y la validación cruzada.
+              Trades (compras y ventas), comisiones, intereses, movimientos de caja e
+              ISINs. Imprescindible para las plusvalías FIFO, los gastos de custodia
+              (casilla 0037), los intereses (0027) y la validación cruzada.
             </p>
             <p class="text-[11px] text-slate-500 mt-1">
               IBKR Client Portal → Performance &amp; Reports → Reports → Activity →
@@ -264,8 +265,8 @@ const canShowSummary = computed(() => store.summary !== null)
         v-if="store.hasAnyData && !canShowSummary"
         class="mt-4 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3"
       >
-        Hay archivos cargados pero el resumen IRPF aún no tiene contenido
-        tributable (sin dividendos ni ventas en el ejercicio). Sube el
+        Hay archivos cargados pero el resumen IRPF aún no tiene nada que declarar
+        (sin dividendos, intereses, ventas ni gastos de custodia en el ejercicio). Sube el
         <code class="font-mono bg-white px-1 rounded">DividendReport.csv</code> si hubo
         dividendos, o revisa que el ejercicio del Informe de Actividad sea el correcto.
       </p>

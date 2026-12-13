@@ -1,7 +1,7 @@
 # taxES — Tareas Pendientes
 
-> La v1.0.0 (MVP cerrado: parser IBKR + motor IRPF 2025 + UI + tests + CI) se etiquetó en abril de 2026.
-> Sobre ella se han añadido: **FIFO multi-año de plusvalías**, **backup portable cifrado (AES-GCM)**, **exports CSV** y pulido de código. Ver `CHANGELOG.md` para el detalle.
+> La v1.0.0 (MVP: parser IBKR + motor IRPF 2025 + UI + tests + CI) se cerró en abril de 2026.
+> Lo añadido después (plusvalías FIFO multi-año, backup cifrado, gastos de custodia, intereses, tipos de cambio manuales, motor por ejercicio…) está en `CHANGELOG.md`.
 >
 > Este documento lista **solo lo pendiente**. Se mueve a CHANGELOG al completarse.
 
@@ -24,12 +24,14 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 
 ## Próximos ejercicios
 
-- [ ] `rules_IRPF_2024.ts` / `rules_IRPF_2026.ts` cuando haya necesidad real (el motor ya está versionado, la estructura permite duplicar)
+- [ ] **`rules_IRPF_2026.ts`** y su ficha de normativa en cuanto se publique la Orden del modelo 100 de 2026 (marzo de 2027): imprescindible para la Renta 2026. Hasta entonces los extractos de 2026 se calculan con las reglas de 2025 y aviso `rules-year-mismatch`. Registrar el motor en `RULES_ENGINES` (ver `CONTRIBUTING.md`)
+- [ ] `rules_IRPF_2024.ts` solo si hace falta declarar (o revisar) un ejercicio anterior
 - [ ] Revisión anual de la normativa, cada primavera (marzo: Orden del modelo 100 en el BOE; abril: Manual Práctico y ayuda de Renta Web): comprobar casillas, topes y criterios contra las fuentes de `src/lib/rules/normativa.ts`, añadir la ficha del ejercicio nuevo y actualizar `verifiedOn`. La app ya avisa al usuario por calendario (`checkRulesFreshness`)
 - [ ] Automatizar esa revisión en el flujo de desarrollo, nunca en la app: una tarea programada (GitHub Actions o similar) que en marzo-mayo descargue las fuentes de `normativa.ts`, detecte cambios y abra un issue o PR con la propuesta para revisar a mano. Puede apoyarse en la «Asistencia con IA» de Futuro
 
 ## Motor fiscal
 
+- [ ] **Intereses con retención en origen**: hoy solo se avisa (`interest-withholding`) y no entran en la doble imposición. La ley (art. 80 LIRPF) sí permitiría deducir ese impuesto, con el límite del convenio para intereses, que es distinto del de dividendos: hace falta esa tabla por país antes de calcularlo. Con IBKR Irlanda es un caso raro
 - [ ] **Regla anti-elusión**: aplicar el diferimiento de la pérdida (hoy solo se avisa) y afinar la ventana por mercado de cotización: los 2 meses valen para cualquier mercado regulado de la UE, y hoy se aplican solo a ISIN españoles (el resto usa 1 año, que peca de conservador)
 
 ## UX / polish

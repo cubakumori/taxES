@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-13
+
+Preparación para la Renta del ejercicio 2026: la app aplica las reglas del ejercicio de cada extracto, calcula los intereses de la cuenta (casilla 0027) y permite introducir a mano los tipos de cambio que el BCE no publica, para que ningún importe se quede fuera de los totales sin remedio.
+
 ### Feature — Motor de reglas según el ejercicio del extracto
 
 Preparación para la Renta del ejercicio 2026: la app ya no aplica siempre las reglas de 2025, sino las del ejercicio de cada extracto.
@@ -40,12 +44,29 @@ Los importes en divisas o fechas sin tipo del BCE (TWD, CNH…) ya no se quedan 
 - Los avisos de «sin tipo de cambio» remiten al nuevo apartado en vez de pedir el cálculo aparte
 - Export de sesión: campo opcional `manualFx` con los tipos que usan sus extractos; el formato sigue en `v: 1`. Al importar, solo rellena huecos: si ya hay un tipo para la misma divisa y fecha, se queda el actual. Los exports anteriores se siguen leyendo
 - Conceptos, «Divisas y tipo de cambio»: cómo y con qué fuente introducir un tipo
+- Motor `IRPF_2025_v0.6.0`: traslada el aviso `fx-manual-applied` y marca las filas (`fxManual`, `usesManualFx`)
 - 27 tests nuevos (lectura del número, conversión y avisos, lista de pendientes con FIFO multi-año, store: guardado, recarga, mismo tipo para varias fechas, export e import): 257 en total
 
 ### Fix
 
 - El resumen se genera también cuando el extracto solo trae intereses o gastos de custodia, sin dividendos ni ventas. Antes la app se quedaba en el estado parcial y esos importes no se veían
 - Conceptos, «Gastos de custodia»: decía que los gastos de custodia se restan de los dividendos «e intereses»; a los intereses de cuentas y depósitos no se les resta ningún gasto
+
+### Decisiones — Criterios de los intereses
+
+Contrastados con la ley y la ayuda de Renta Web. Coinciden con la práctica habitual, salvo el último punto, que es más prudente:
+
+- Imputación por la fecha de abono. La ley imputa los intereses al ejercicio en que son exigibles (art. 14.1.a LIRPF), y los de una cuenta se entienden exigibles cuando la entidad los liquida: los de diciembre que IBKR abona en enero van al año siguiente. Se avisa de ello
+- Retenciones 0: IBKR no practica retenciones españolas
+- Sin gastos: a los intereses de cuentas y depósitos no se les resta ningún gasto (ayuda de Renta Web, 7.2.3.1). Los intereses pagados (margen, saldo deudor, tipos negativos) tampoco son deducibles: el art. 26 LIRPF solo admite los gastos de administración y depósito
+- Fuera de la doble imposición, porque esa deducción solo cubre la renta gravada en el extranjero, y los intereses de IBKR no lo están
+- Retención en origen sobre intereses (rara con IBKR Irlanda): solo aviso, sin sumarla. La ley permitiría deducirla con el límite del convenio para intereses, pero la app aún no tiene esa tabla por país (pendiente en ROADMAP). Sin configuración: dejar elegir sumarla sin ese límite podría inflar la deducción
+
+### Docs
+
+- Portada, «Acerca de» y zona de carga describen los intereses (0027), los gastos de custodia (0037) y los tipos de cambio manuales. La zona de carga explica que el Informe de Actividad hace falta para ventas, custodia e intereses
+- README, CLAUDE.md y CONTRIBUTING: intereses, tipos de cambio manuales y motor por ejercicio. El flujo de datos incluye el paso de `applyManualFx`
+- ROADMAP: quitados la selección del motor por ejercicio, los gastos sin dividendos ni ventas y los tipos de cambio a mano. Añadidos `rules_IRPF_2026.ts` como imprescindible para la Renta 2026 y los intereses con retención en origen
 
 ## [1.2.0] — 2026-12-13
 

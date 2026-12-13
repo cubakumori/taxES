@@ -25,7 +25,8 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - Separa correctamente el **Return of Capital** (no tributa; reduce coste de adquisición) del dividendo ordinario, y propaga el ajuste ROC a la base FIFO.
 - Detecta eventos fuera del ejercicio (pay date en enero del año siguiente) por criterio de caja AEAT.
 - Valida cruzadamente los totales entre ambos informes cuando subes los dos.
-- Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico incluido en la app, 30 divisas desde 2020, refrescado cada semana). Si falta el tipo de una operación, la venta se marca como «sin tipo de cambio» y queda fuera de los totales en vez de calcularse mal.
+- Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico incluido en la app, 30 divisas desde 2020, refrescado cada semana). Si falta el tipo de un importe (divisas como TWD o CNH, o fechas aún no cubiertas), se marca como «sin tipo de cambio» y queda fuera de los totales en vez de calcularse mal. Puedes **introducir ese tipo a mano**, fecha a fecha o el mismo para todas las fechas de una divisa; los importes convertidos así quedan marcados en pantalla, en los CSV y en la versión imprimible.
+- Aplica las reglas fiscales del ejercicio de cada extracto y avisa si todavía no tiene las de ese año.
 - Persiste múltiples sesiones (años, cuentas) en IndexedDB del navegador.
 - Explica cada cifra y enlaza su fuente oficial (Ley del IRPF, Orden del modelo 100, Manual de Renta, ayuda de Renta Web). Indica qué normativa aplica y cuándo se comprobó, y avisa cuando las reglas se quedan atrasadas respecto al ejercicio que toca declarar.
 - **Exports**: JSON (sesión reimportable), CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia · intereses) y **backup cifrado portable** (AES-GCM-256 con passphrase, PBKDF2-SHA256 600k iter) para guardar en Drive / USB.

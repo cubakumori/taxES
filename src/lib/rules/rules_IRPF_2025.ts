@@ -38,7 +38,7 @@ import type {
 } from './types'
 import { getTreatyInfo } from './treaty-rates'
 
-export const RULES_VERSION = 'IRPF_2025_v0.5.0'
+export const RULES_VERSION = 'IRPF_2025_v0.6.0'
 
 /** Ejercicio para el que están escritas estas reglas (casillas, convenios). */
 export const RULES_TAX_YEAR = 2025

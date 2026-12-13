@@ -27,10 +27,12 @@ import NormativaStatus from '@components/NormativaStatus.vue'
         del broker. La app parsea los ficheros, aplica las reglas fiscales
         españolas (convenios de doble imposición, Return of Capital, criterio
         de caja, FIFO para plusvalías…) y te devuelve los importes exactos
-        para volcar en Renta Web: Casilla 0029, deducción por doble imposición
-        internacional, ganancias y pérdidas patrimoniales por transmisión de
-        valores, desglose por país, avisos sobre retenciones por encima del
-        convenio, etc.
+        para volcar en Renta Web: dividendos (casilla 0029), intereses de la
+        cuenta (0027), gastos de administración y depósito (0037), deducción
+        por doble imposición internacional, ganancias y pérdidas patrimoniales
+        por transmisión de valores, desglose por país, avisos sobre retenciones
+        por encima del convenio, etc. Aplica las reglas del ejercicio de cada
+        extracto y te avisa si aún no tiene las de ese año.
       </p>
       <p class="text-sm text-slate-700">
         Para el cálculo FIFO de plusvalías, la app agrega automáticamente los
@@ -39,8 +41,14 @@ import NormativaStatus from '@components/NormativaStatus.vue'
         2024 sin necesidad de re-subir CSV.
       </p>
       <p class="text-sm text-slate-700">
+        Si algún importe está en una divisa o fecha sin tipo de cambio del BCE
+        (p. ej. el dólar taiwanés), puedes introducir el tipo a mano; los
+        importes convertidos así quedan marcados.
+      </p>
+      <p class="text-sm text-slate-700">
         Puedes exportar el resumen como JSON (reimportable), CSV (resumen por
-        país, dividendos, plusvalías — abre en Excel) o como
+        país, dividendos, plusvalías, gastos de custodia, intereses — abre en
+        Excel) o como
         <strong>backup portable cifrado</strong> con passphrase, pensado para
         guardar en Drive/iCloud/USB sin exponer el contenido.
       </p>
