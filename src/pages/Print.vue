@@ -3,13 +3,81 @@ import { computed } from 'vue'
 import { ArrowLeft, Printer } from 'lucide-vue-next'
 import { useSessionStore } from '@stores/session'
 import { formatEur, formatPct } from '@utils/format'
-import { getCountryName } from '@lib/rules'
+import {
+  checkRulesFreshness,
+  getCountryName,
+  NORMATIVA_VIGENTE,
+  type IrpfGastoAttribution,
+  type IrpfGastoRow,
+} from '@lib/rules'
 
 const store = useSessionStore()
 
 const summary = computed(() => store.summary)
 const dti = computed(() => summary.value?.dobleImposicionInternacional)
 const plusvalias = computed(() => summary.value?.plusvalias)
+const gastos = computed(() => summary.value?.gastos)
+
+const ATTRIBUTION: Record<IrpfGastoAttribution, string> = {
+  foreign: 'Extranjero',
+  spain: 'España',
+  unknown: 'Sin identificar',
+}
+
+/**
+ * Comisiones agrupadas por tipo, divisa y atribución. Una cuenta con custodia
+ * diaria genera cientos de líneas: en papel va el agregado y el detalle línea a
+ * línea queda en pantalla y en el CSV de gastos.
+ */
+const gastosGroups = computed(() => {
+  const g = gastos.value
+  if (!g) return []
+  const map = new Map<
+    string,
+    {
+      key: string
+      feeType: IrpfGastoRow['feeType']
+      currency: string
+      attribution: IrpfGastoAttribution
+      missingFx: boolean
+      count: number
+      amount: number
+      eur: number
+    }
+  >()
+  for (const r of [...g.custodia.rows, ...g.adr.rows]) {
+    const key = `${r.feeType}|${r.currency}|${r.attribution}|${r.hasMissingFx}`
+    const e = map.get(key) ?? {
+      key,
+      feeType: r.feeType,
+      currency: r.currency,
+      attribution: r.attribution,
+      missingFx: r.hasMissingFx,
+      count: 0,
+      amount: 0,
+      eur: 0,
+    }
+    e.count += 1
+    e.amount += r.amount
+    e.eur += r.eur
+    map.set(key, e)
+  }
+  // Custodia (lo que suma) antes que ADR.
+  const typeRank = (t: IrpfGastoRow['feeType']): number => (t === 'custody' ? 0 : 1)
+  return [...map.values()].sort(
+    (a, b) =>
+      typeRank(a.feeType) - typeRank(b.feeType) ||
+      a.currency.localeCompare(b.currency) ||
+      a.attribution.localeCompare(b.attribution),
+  )
+})
+
+function formatAmount(amount: number, currency: string): string {
+  return `${amount.toLocaleString('es-ES', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} ${currency}`
+}
 
 const today = computed(() => {
   return new Date().toLocaleDateString('es-ES', {
@@ -18,6 +86,11 @@ const today = computed(() => {
     year: 'numeric',
   })
 })
+
+const normativaVerifiedOn = new Date(
+  `${NORMATIVA_VIGENTE.verifiedOn}T00:00:00`,
+).toLocaleDateString('es-ES', { day: '2-digit', month: 'long', year: 'numeric' })
+const rulesFreshness = checkRulesFreshness(new Date())
 
 /** Ordenamos el desglose por bruto desc para que lo relevante salga arriba. */
 const sortedCountryRows = computed(() => {
@@ -80,6 +153,13 @@ function doPrint(): void {
         </p>
         <p class="meta small">
           Generado el {{ today }} · taxES · motor {{ summary.motorReglasVersion }}
+          · normativa IRPF {{ NORMATIVA_VIGENTE.taxYear }} comprobada el
+          {{ normativaVerifiedOn }}
+        </p>
+        <p v-if="rulesFreshness.outdated" class="meta small">
+          [AVISO] Reglas del ejercicio {{ rulesFreshness.rulesTaxYear }}: el último ejercicio
+          cerrado es el {{ rulesFreshness.latestClosedTaxYear }}. Contrasta las casillas y los
+          límites con el Manual Práctico de Renta de ese año.
         </p>
       </header>
 
@@ -108,14 +188,90 @@ function doPrint(): void {
         </table>
       </section>
 
+      <!-- Gastos de administración y depósito -->
+      <section v-if="gastos" class="avoid-break">
+        <h2>Gastos de administración y depósito (base del ahorro)</h2>
+        <div class="casilla-label">
+          <span class="casilla-tag">Casilla {{ gastos.casilla }}</span>
+          <span>{{ gastos.label }}</span>
+        </div>
+        <p class="meta small" style="margin-bottom: 0.5rem;">{{ gastos.casillaNote }}</p>
+        <table class="kv">
+          <tbody>
+            <tr>
+              <th>Gastos deducibles (custodia)</th>
+              <td class="num">{{ formatEur(gastos.custodia.totalEur) }}</td>
+            </tr>
+            <tr>
+              <th>De ellos, atribuidos a valores extranjeros (minoran la doble imposición)</th>
+              <td class="num">{{ formatEur(gastos.atribuidosExtranjeroEur) }}</td>
+            </tr>
+            <tr v-if="gastos.adr.rows.length > 0" class="highlight">
+              <th>Comisiones de ADR — posible gasto, NO sumado (consulta con un asesor)</th>
+              <td class="num">{{ formatEur(gastos.adr.totalEur) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p
+          v-if="gastos.custodia.rowsExcludedMissingFx > 0"
+          class="small"
+          style="margin-top: 0.5rem; font-weight: 600;"
+        >
+          [AVISO] Total incompleto: {{ gastos.custodia.rowsExcludedMissingFx }} comisión(es) de
+          custodia sin tipo de cambio BCE no están incluidas
+          (<template v-for="(p, i) in gastos.custodia.pendingFx" :key="p.currency"
+            >{{ i > 0 ? ' · ' : '' }}{{ formatAmount(p.amount, p.currency) }}</template
+          >). Hay que convertirlas a mano.
+        </p>
+        <p v-if="gastos.eventsOutsideYear > 0" class="small" style="margin-top: 0.25rem;">
+          {{ gastos.eventsOutsideYear }} comisión(es) con fecha fuera del ejercicio no se han
+          tenido en cuenta.
+        </p>
+
+        <table class="grid" style="margin-top: 0.75rem;">
+          <thead>
+            <tr>
+              <th class="t-left">Tipo</th>
+              <th class="t-left">Valor</th>
+              <th class="t-right">Nº</th>
+              <th class="t-right">Importe</th>
+              <th class="t-right">EUR</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="g in gastosGroups" :key="g.key">
+              <td>{{ g.feeType === 'custody' ? 'Custodia' : 'ADR (no suma)' }}</td>
+              <td>{{ ATTRIBUTION[g.attribution] }}</td>
+              <td class="t-right num">{{ g.count }}</td>
+              <td class="t-right num">{{ formatAmount(g.amount, g.currency) }}</td>
+              <td class="t-right num">
+                <template v-if="g.missingFx">sin tipo de cambio</template>
+                <template v-else>{{ formatEur(g.eur) }}</template>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="meta small" style="margin-top: 0.25rem;">
+          Agregado por tipo, divisa y valor. El detalle línea a línea está en el resumen de
+          pantalla y en el export «CSV · gastos de custodia».
+        </p>
+      </section>
+
       <!-- Doble imposición -->
       <section v-if="dti">
         <h2>Deducción por doble imposición internacional (base del ahorro)</h2>
         <table class="kv">
           <tbody>
             <tr>
-              <th>Rendimientos del capital mobiliario obtenidos en el extranjero</th>
+              <th>Rendimientos netos del capital mobiliario obtenidos en el extranjero</th>
               <td class="num">{{ formatEur(dti.rendimientosEur) }}</td>
+            </tr>
+            <tr v-if="dti.gastosAtribuidosEur > 0.005">
+              <th class="small">
+                = {{ formatEur(dti.rendimientosIntegrosEur) }} íntegros −
+                {{ formatEur(dti.gastosAtribuidosEur) }} de gastos de custodia atribuidos
+              </th>
+              <td></td>
             </tr>
             <tr>
               <th>Impuesto satisfecho en el extranjero (deducible)</th>
@@ -340,6 +496,9 @@ function doPrint(): void {
   color: #78350f;
 }
 .grid {
+  /* La clase choca con la utilidad `grid` de Tailwind (display: grid), que
+     desalinea cabecera y filas. */
+  display: table;
   width: 100%;
   border-collapse: collapse;
   font-size: 0.85rem;

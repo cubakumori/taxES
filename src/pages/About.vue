@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Coffee, Github, Lock, ShieldAlert } from 'lucide-vue-next'
+import NormativaStatus from '@components/NormativaStatus.vue'
 </script>
 
 <template>
@@ -76,6 +77,16 @@ import { Coffee, Github, Lock, ShieldAlert } from 'lucide-vue-next'
         de pensiones, regímenes especiales, divisas no publicadas por el BCE,
         etc.).
       </p>
+    </section>
+
+    <section class="bg-white rounded-xl border border-slate-200 p-6 space-y-3">
+      <h2 class="text-lg font-semibold">Normativa aplicada</h2>
+      <p class="text-sm text-slate-700">
+        Las reglas fiscales van por ejercicio y se revisan a mano contra el BOE
+        y la AEAT antes de cada campaña de Renta. La app no las descarga sola:
+        no hace peticiones de red con tus datos.
+      </p>
+      <NormativaStatus />
     </section>
 
     <section class="bg-white rounded-xl border border-slate-200 p-6 space-y-3">

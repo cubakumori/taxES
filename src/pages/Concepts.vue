@@ -6,6 +6,8 @@ import {
   TREATY_RATES_IRPF_2025,
   type TreatyInfo,
 } from '@lib/rules'
+import NormativaStatus from '@components/NormativaStatus.vue'
+import FuenteLinks from '@components/FuenteLinks.vue'
 
 interface Section {
   id: string
@@ -38,6 +40,7 @@ const groups: SectionGroup[] = [
     sections: [
       { id: 'roc', title: 'Return of Capital (ROC)' },
       { id: 'fifo', title: 'FIFO y plusvalías' },
+      { id: 'gastos-custodia', title: 'Gastos de custodia' },
     ],
   },
   {
@@ -45,6 +48,7 @@ const groups: SectionGroup[] = [
     sections: [
       { id: 'extracto-ibkr', title: 'El extracto de IBKR' },
       { id: 'errores-comunes', title: 'Errores comunes' },
+      { id: 'normativa', title: 'Normativa y fuentes' },
     ],
   },
 ]
@@ -325,8 +329,13 @@ Neto:        24,62 €  (lo que aparece en tu cuenta)</pre>
             </li>
             <li>
               <strong>Deducciones generales → Doble imposición internacional
-              (base del ahorro)</strong>: bruto extranjero + impuesto satisfecho
-              en el extranjero, limitado al % del convenio.
+              (base del ahorro)</strong>: rendimiento neto extranjero (bruto
+              menos los
+              <RouterLink to="#gastos-custodia" class="text-blue-600 hover:underline"
+                >gastos de custodia</RouterLink
+              >
+              que le correspondan) + impuesto satisfecho en el extranjero,
+              limitado al % del convenio.
             </li>
           </ul>
           <p class="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
@@ -336,23 +345,36 @@ Neto:        24,62 €  (lo que aparece en tu cuenta)</pre>
             vía IRPF</strong>. Tendrías que reclamarlo al país emisor o al
             broker.
           </p>
-          <p class="text-xs text-slate-500">
-            Fuentes:
-            <a
-              href="https://sede.agenciatributaria.gob.es/"
-              target="_blank"
-              rel="noopener"
-              class="text-blue-600 hover:underline"
-              >Manual de Renta (AEAT)</a
+          <h3 class="text-lg font-semibold mt-4">Los dos límites de la deducción</h3>
+          <p>
+            La ley (art. 80 LIRPF) te deja deducir <strong>la menor</strong> de
+            dos cantidades:
+          </p>
+          <ol class="list-decimal pl-6 space-y-1">
+            <li>
+              Lo que pagaste en el extranjero (en la práctica, la retención en
+              origen, con el tope del convenio).
+            </li>
+            <li>
+              Lo que pagarías en España por esa misma renta: tu <strong>tipo
+              medio efectivo</strong> de la base del ahorro aplicado al
+              <strong>rendimiento neto</strong> obtenido en el extranjero.
+            </li>
+          </ol>
+          <p>
+            Por eso Renta Web pide el rendimiento <em>neto</em> extranjero: los
+            dividendos extranjeros íntegros menos los
+            <RouterLink to="#gastos-custodia" class="text-blue-600 hover:underline"
+              >gastos de custodia</RouterLink
             >
-            ·
-            <a
-              href="https://www.hacienda.gob.es/es-ES/Normativa%20y%20doctrina/Normativa/CDI/Paginas/CDI.aspx"
-              target="_blank"
-              rel="noopener"
-              class="text-blue-600 hover:underline"
-              >Convenios de doble imposición vigentes (Hacienda)</a
-            >.
+            que les corresponden. Con retenciones del 15 % y un tipo del ahorro
+            más alto, suele mandar el primer límite, pero la app aplica el
+            criterio igualmente.
+          </p>
+          <p class="text-xs text-slate-500">
+            <FuenteLinks
+              :ids="['lirpf-art-80', 'manual-doble-imposicion', 'ayuda-doble-imposicion', 'convenios']"
+            />
           </p>
         </div>
       </article>
@@ -595,6 +617,84 @@ Esta ganancia va a la base del ahorro.</pre>
         </div>
       </article>
 
+      <article id="gastos-custodia" class="scroll-mt-20">
+        <h2 class="text-2xl font-bold">Gastos de custodia (administración y depósito)</h2>
+        <div class="mt-3 space-y-3 text-slate-700">
+          <p>
+            De los dividendos e intereses solo se puede restar un tipo de gasto:
+            lo que te cobra el broker o el banco por el <strong>depósito y la
+            administración de tus valores</strong> (art. 26.1.a LIRPF). Ningún
+            otro concepto es deducible: ni la gestión discrecional de carteras,
+            ni los intereses de margen, ni las suscripciones de datos de
+            mercado. Las comisiones de compraventa tampoco van aquí; ya cuentan
+            en el valor de adquisición y de transmisión de las
+            <RouterLink to="#fifo" class="text-blue-600 hover:underline">plusvalías</RouterLink>.
+          </p>
+          <p>
+            La ley los define como lo que cobran las empresas de servicios de
+            inversión, los bancos u otras entidades financieras por
+            <strong>custodiar</strong> los valores (cuando están en títulos) o
+            <strong>administrarlos</strong> (cuando son anotaciones en cuenta,
+            que es lo habitual hoy).
+          </p>
+          <ul class="list-disc pl-6 space-y-1">
+            <li>
+              <strong>En Renta Web</strong>: en la misma ventana de alta de los
+              dividendos (casilla 0029) hay un campo «Gastos de administración y
+              depósito de valores negociables». El programa lo lleva a la
+              <strong>casilla 0037</strong> (numeración del modelo 100 de 2025).
+            </li>
+            <li>
+              <strong>En IBKR</strong> aparecen en la sección «Tarifas» del
+              Informe de Actividad. La app suma las que el parser clasifica como
+              custodia.
+            </li>
+            <li>
+              <strong>Comisiones de ADR</strong>: las cobra el banco depositario
+              del ADR por custodiar las acciones subyacentes. Pueden encajar como
+              gasto de depósito, pero es discutible: la app las muestra aparte
+              como <em>posible gasto deducible</em> y no las suma. Consulta con un
+              asesor.
+            </li>
+            <li>
+              <strong>Doble imposición</strong>: Renta Web pide el rendimiento
+              <em>neto</em> obtenido en el extranjero, así que la app resta de los
+              dividendos extranjeros los gastos de custodia de valores
+              extranjeros. Las comisiones que no dicen de qué valor son se tratan
+              como extranjeras: así la deducción nunca sale inflada.
+            </li>
+            <li>
+              <strong>Divisas sin tipo del BCE</strong> (p. ej. el dólar
+              taiwanés, TWD): la comisión no se puede pasar a euros, queda fuera
+              del total y la app lo avisa con el importe pendiente por divisa.
+              Hay que convertirla a mano con el tipo oficial del día.
+            </li>
+          </ul>
+          <p><strong>Ejemplo</strong> (sin otros rendimientos del capital mobiliario):</p>
+          <pre class="bg-slate-100 rounded p-3 text-xs font-mono overflow-x-auto">Dividendos íntegros (casilla 0029)           500,00 €
+  de ellos, de valores extranjeros           400,00 €
+Custodia de valores extranjeros               12,00 €
+Custodia de valores españoles                  3,00 €
+
+Gastos de administración y depósito (0037)    15,00 €
+Rendimiento neto              500 − 15  =    485,00 €
+
+Doble imposición → rendimiento neto extranjero
+                              400 − 12  =    388,00 €</pre>
+          <p class="text-xs text-slate-500">
+            <FuenteLinks
+              :ids="[
+                'lirpf-art-26',
+                'manual-gastos',
+                'ayuda-dividendos',
+                'orden-modelo-100',
+                'ayuda-doble-imposicion',
+              ]"
+            />
+          </p>
+        </div>
+      </article>
+
       <!-- ==== Práctica ==== -->
 
       <article id="extracto-ibkr" class="scroll-mt-20">
@@ -724,6 +824,37 @@ Esta ganancia va a la base del ahorro.</pre>
               broker.
             </p>
           </div>
+        </div>
+      </article>
+
+      <article id="normativa" class="scroll-mt-20">
+        <h2 class="text-2xl font-semibold mb-3">Normativa y fuentes</h2>
+        <div class="prose prose-slate max-w-none text-slate-700 space-y-3">
+          <p>
+            Cada año la normativa del IRPF puede cambiar: el Ministerio de
+            Hacienda aprueba por Orden (publicada en el BOE, normalmente en
+            marzo) el modelo 100 del ejercicio, con su numeración de casillas,
+            y la AEAT publica el Manual Práctico de Renta y la ayuda de Renta
+            Web. Además, las leyes de presupuestos pueden tocar la escala del
+            ahorro, y los convenios de doble imposición se firman o se
+            modifican.
+          </p>
+          <NormativaStatus variant="full" />
+          <h3 class="text-lg font-semibold mt-4">¿Por qué la app no se actualiza sola?</h3>
+          <p>
+            Porque eso exigiría que la app saliera a internet con tus datos o,
+            al menos, desde tu navegador, y taxES no hace ninguna petición de
+            red: tus extractos nunca salen del dispositivo. Y porque una regla
+            fiscal mal leída cambia la cuota a pagar: cada cambio de normativa
+            se revisa a mano contra las fuentes oficiales, se programa con sus
+            tests y se publica en una versión nueva de la app.
+          </p>
+          <p>
+            Lo que sí hace la app es saber de qué ejercicio son sus reglas:
+            cuando termina un ejercicio posterior, te avisa en el resumen de que
+            las cifras pueden no estar al día hasta que haya una versión
+            nueva.
+          </p>
         </div>
       </article>
     </div>

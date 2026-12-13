@@ -89,6 +89,44 @@ Operaciones,Data,Order,Acciones,EUR,APLE,"2025-07-01, 10:00:00",100,12.50,12.60,
 `
 
 /**
+ * Informe de Actividad 2025 centrado en la sección «Tarifas» (gastos de
+ * administración y depósito). Valor taiwanés ficticio `TWCO` cotizado en TWD,
+ * divisa que el BCE no publica:
+ * - Custodia EUR sin valor identificable (2,00) → atribución desconocida.
+ * - Custodia EUR de ENG (1,50) → valor español.
+ * - Custodia USD de MO (3,00 USD) → valor extranjero con tipo BCE.
+ * - Custodia TWD de TWCO: dos cargos (100 y 150) y una devolución (+20) → sin
+ *   tipo de cambio (pendiente: 230 TWD en 3 comisiones).
+ * - ADR de MO (0,30 USD) → posible gasto, no se suma.
+ * - Intereses de margen y suscripción de datos → no deducibles.
+ * - Custodia fechada en 2024 y en 2026 → fuera del ejercicio.
+ */
+export const ACTIVITY_STATEMENT_WITH_FEES_2025 = `Statement,Header,Nombre del campo,Valor del campo
+Statement,Data,BrokerName,Interactive Brokers Ireland Limited
+Statement,Data,Title,Informe de actividad
+Statement,Data,Period,"Enero 1, 2025 - Diciembre 31, 2025"
+Información sobre la cuenta,Header,Nombre del campo,Valor del campo
+Información sobre la cuenta,Data,Cuenta,U00001234
+Información sobre la cuenta,Data,Divisa base,EUR
+Información de instrumento financiero,Header,Categoría de activo,Símbolo,Descripción,Conid,Id. de seguridad,Underlying,Merc. de cotización,Multiplicador,Tipo,Código
+Información de instrumento financiero,Data,Acciones,ENG,ENAGAS SA,123,ES0130670112,ENG,BME,1,COMMON,
+Información de instrumento financiero,Data,Acciones,MO,ALTRIA GROUP INC,456,US02209S1033,MO,NYSE,1,COMMON,
+Información de instrumento financiero,Data,Acciones,TWCO,TAIWAN EXAMPLE CO,333,TW0000000018,TWCO,TWSE,1,COMMON,
+Tarifas,Header,Subtitle,Divisa,Fecha,Descripción,Cantidad
+Tarifas,Data,Otras comisiones,EUR,2024-12-31,Custodian Safekeeping Fee EUR,-2.00
+Tarifas,Data,Otras comisiones,EUR,2025-01-31,Custodian Safekeeping Fee EUR,-2.00
+Tarifas,Data,Otras comisiones,EUR,2025-02-28,Custodian Fee ENG,-1.50
+Tarifas,Data,Otras comisiones,USD,2025-03-20,Custodian Fee MO,-3.00
+Tarifas,Data,Otras comisiones,USD,2025-03-20,MO Comisión ADR,-0.30
+Tarifas,Data,Otras comisiones,TWD,2025-04-30,Custodian Fee TWCO,-100.00
+Tarifas,Data,Otras comisiones,TWD,2025-05-30,Custodian Fee TWCO,-150.00
+Tarifas,Data,Otras comisiones,TWD,2025-06-30,Custodian Fee TWCO refund,20.00
+Tarifas,Data,Otras comisiones,USD,2025-07-15,Interés de margen USD,-5.00
+Tarifas,Data,Otras comisiones,EUR,2025-08-01,Market data subscription,-10.00
+Tarifas,Data,Otras comisiones,EUR,2026-01-05,Custodian Safekeeping Fee EUR,-2.00
+`
+
+/**
  * Informe de Actividad que cubre los mismos dividendos del DividendReport básico
  * + trades, fees y movimientos de caja. Los totales "Total … en EUR" cuadran
  * con los del DividendReport (misma base 2025).

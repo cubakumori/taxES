@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { DIVIDEND_REPORT_BASIC_2025 } from '../__fixtures__'
+import {
+  ACTIVITY_STATEMENT_WITH_FEES_2025,
+  DIVIDEND_REPORT_BASIC_2025,
+} from '../__fixtures__'
+import { parseIbkrActivityStatement } from '../parser/ibkr/activity-statement'
 import { parseIbkrDividendReport } from '../parser/ibkr/dividend-report'
+import { computeGastosAdministracionDeposito } from '../rules/gastos'
 import { applyRulesIrpf2025 } from '../rules/rules_IRPF_2025'
 import { formatNumberCsv, toCsv } from './csv'
 import {
   buildDividendsDetailCsv,
+  buildGastosCsv,
   buildSummaryByCountryCsv,
 } from './session-csv'
 
@@ -139,5 +145,47 @@ describe('buildDividendsDetailCsv', () => {
     // directamente. ISIN/nombre pueden venir vacíos — validamos que la fila
     // existe y que el símbolo ENG aparece.
     expect(csv).toContain(';ENG;')
+  })
+})
+
+describe('buildGastosCsv', () => {
+  const gastos = () =>
+    computeGastosAdministracionDeposito(
+      parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_FEES_2025),
+      2025,
+    ).gastos!
+
+  const lines = (csv: string) => csv.replace(/^﻿/, '').split('\r\n').filter(Boolean)
+
+  it('incluye una fila por comisión de custodia y de ADR del ejercicio', () => {
+    const csv = buildGastosCsv(gastos())
+    // Cabecera + 6 de custodia + 1 de ADR.
+    expect(lines(csv)).toHaveLength(8)
+    expect(lines(csv)[0]).toContain('Suma en casilla 0037')
+  })
+
+  it('deja vacío el importe en euros de las comisiones sin tipo de cambio', () => {
+    const twd = lines(buildGastosCsv(gastos())).filter((l) => l.includes(';TWD;'))
+    expect(twd).toHaveLength(3)
+    for (const l of twd) {
+      const cells = l.split(';')
+      // Tipo de cambio e importe EUR vacíos; «sin tipo de cambio» = sí; no suma.
+      expect(cells[9]).toBe('')
+      expect(cells[10]).toBe('')
+      expect(cells[11]).toBe('sí')
+      expect(cells[12]).toBe('no')
+    }
+  })
+
+  it('marca la comisión de ADR como posible gasto que no suma', () => {
+    const adr = lines(buildGastosCsv(gastos())).find((l) => l.includes('Comisión ADR'))!
+    expect(adr).toContain('consulta con un asesor')
+    expect(adr.split(';')[12]).toBe('no')
+  })
+
+  it('neutraliza fórmulas en la descripción procedente del extracto', () => {
+    const g = gastos()
+    g.custodia.rows[0] = { ...g.custodia.rows[0], description: '=HYPERLINK("http://x")' }
+    expect(buildGastosCsv(g)).toContain(`"'=HYPERLINK(""http://x"")"`)
   })
 })

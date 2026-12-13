@@ -14,6 +14,9 @@ import { getCountryName } from '../rules/country-names'
 import type {
   IrpfGainLossRow,
   IrpfGainLossSummary,
+  IrpfGastoAttribution,
+  IrpfGastoRow,
+  IrpfGastosDeducibles,
   IrpfSummary,
 } from '../rules/types'
 import { type CsvColumn, formatNumberCsv, toCsv } from './csv'
@@ -192,6 +195,81 @@ export function buildPlusvaliasCsv(plusvalias: IrpfGainLossSummary): string {
       key: 'antiElusionFlag',
       label: 'Anti-elusión',
       format: (v) => (v ? 'sí' : ''),
+    },
+  ]
+
+  return toCsv(rows, columns)
+}
+
+const ATTRIBUTION_LABEL: Record<IrpfGastoAttribution, string> = {
+  foreign: 'Valor extranjero',
+  spain: 'Valor español',
+  unknown: 'Sin identificar (se trata como extranjero)',
+}
+
+/**
+ * Gastos de administración y depósito: una fila por comisión de custodia o de
+ * ADR del ejercicio, con su procedencia en el extracto. La columna «Suma en
+ * casilla» dice si el importe forma parte del total calculado: las de ADR
+ * (posible gasto, interpretable) y las que no tienen tipo de cambio, no.
+ */
+export function buildGastosCsv(gastos: IrpfGastosDeducibles): string {
+  const rows: IrpfGastoRow[] = [...gastos.custodia.rows, ...gastos.adr.rows]
+  rows.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.section.localeCompare(b.section) ||
+      a.rowIndex - b.rowIndex,
+  )
+
+  const columns: CsvColumn<IrpfGastoRow>[] = [
+    { key: 'date', label: 'Fecha' },
+    {
+      key: 'feeType',
+      label: 'Tipo',
+      format: (v) => (v === 'custody' ? 'Custodia' : 'ADR (posible gasto, consulta con un asesor)'),
+    },
+    { key: 'description', label: 'Descripción' },
+    { key: 'symbol', label: 'Símbolo' },
+    { key: 'isin', label: 'ISIN' },
+    {
+      key: 'country',
+      label: 'País del valor',
+      format: (v) => (v ? `${v} · ${getCountryName(v as string)}` : ''),
+    },
+    {
+      key: 'attribution',
+      label: 'Atribución (doble imposición)',
+      format: (v) => ATTRIBUTION_LABEL[v as IrpfGastoAttribution],
+    },
+    { key: 'currency', label: 'Divisa' },
+    { key: 'amount', label: 'Importe', format: (v) => formatNumberCsv(v as number) },
+    {
+      key: 'fxRate',
+      label: 'Tipo de cambio',
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number, 6)),
+    },
+    // Sin tipo de cambio no hay importe en euros: la celda va vacía, nunca 0.
+    {
+      key: 'eur',
+      label: 'Importe EUR',
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number)),
+    },
+    {
+      key: 'hasMissingFx',
+      label: 'Sin tipo de cambio',
+      format: (v) => (v ? 'sí' : ''),
+    },
+    {
+      key: 'eventId',
+      label: `Suma en casilla ${gastos.casilla}`,
+      format: (_v, row) => (row.feeType === 'custody' && !row.hasMissingFx ? 'sí' : 'no'),
+    },
+    { key: 'section', label: 'Sección del extracto' },
+    {
+      key: 'rowIndex',
+      label: 'Fila de datos en la sección',
+      format: (v) => String((v as number) + 1),
     },
   ]
 

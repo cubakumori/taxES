@@ -20,6 +20,8 @@ import {
 } from '@lib/rules'
 import CountryDetailsModal from './CountryDetailsModal.vue'
 import CrossValidationCard from './CrossValidationCard.vue'
+import GastosView from './GastosView.vue'
+import NormativaStatus from './NormativaStatus.vue'
 import IbkrEquivalenceCard from './IbkrEquivalenceCard.vue'
 import PassphraseDialog from './PassphraseDialog.vue'
 import PlusvaliasView from './PlusvaliasView.vue'
@@ -211,6 +213,12 @@ function downloadPlusvaliasCsv(): void {
   downloadTextFile(csv, `irpf-${summary.value.taxYear}-plusvalias-fifo.csv`)
 }
 
+function downloadGastosCsv(): void {
+  const csv = store.exportGastosCsv()
+  if (!csv) return
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-gastos-custodia.csv`)
+}
+
 const exportMenuOpen = ref(false)
 const exportMenuRoot = ref<HTMLElement | null>(null)
 function closeExportMenu(): void {
@@ -280,6 +288,7 @@ onUnmounted(() => {
         <p v-if="store.fileName" class="text-xs text-slate-400 mt-0.5 font-mono">
           {{ store.fileName }}
         </p>
+        <NormativaStatus class="mt-1" />
       </div>
       <div class="flex gap-2 flex-wrap">
         <RouterLink
@@ -326,6 +335,15 @@ onUnmounted(() => {
             >
               CSV · plusvalías FIFO
               <div class="text-xs text-slate-500">Fila por venta con base de coste</div>
+            </button>
+            <button
+              v-if="summary.gastos"
+              class="w-full text-left px-3 py-2 hover:bg-slate-50"
+              role="menuitem"
+              @click="downloadGastosCsv(); closeExportMenu()"
+            >
+              CSV · gastos de custodia
+              <div class="text-xs text-slate-500">Fila por comisión (custodia y ADR)</div>
             </button>
             <button
               class="w-full text-left px-3 py-2 hover:bg-slate-50 border-t border-slate-100"
@@ -403,6 +421,9 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <!-- Gastos de administración y depósito (casilla 0037) -->
+    <GastosView v-if="summary.gastos" :gastos="summary.gastos" />
+
     <!-- Doble imposición -->
     <section class="bg-white rounded-xl border border-slate-200 p-6">
       <h3 class="text-xs font-medium text-slate-500 uppercase tracking-wide">
@@ -416,10 +437,23 @@ onUnmounted(() => {
       <div class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div class="bg-slate-50 rounded-lg p-4">
           <div class="text-xs text-slate-500 mb-1">
-            Rendimientos obtenidos en el extranjero
+            <TermInfo
+              text="Dividendos de valores extranjeros menos los gastos de custodia que les corresponden. Renta Web deduce la menor de dos cantidades: lo que pagaste fuera (con el tope del convenio) o lo que pagarías en España por esta renta, que es tu tipo medio del ahorro aplicado a este importe neto."
+              topic="doble-imposicion"
+            >
+              Rendimientos netos obtenidos en el extranjero
+            </TermInfo>
           </div>
           <div class="text-2xl font-semibold tabular-nums">
             {{ formatEur(dti.rendimientosEur) }}
+          </div>
+          <div
+            v-if="dti.gastosAtribuidosEur > 0.005"
+            class="text-xs text-slate-500 mt-1 tabular-nums"
+            title="Íntegros extranjeros menos los gastos de custodia atribuidos a valores extranjeros"
+          >
+            {{ formatEur(dti.rendimientosIntegrosEur) }} íntegros −
+            {{ formatEur(dti.gastosAtribuidosEur) }} de custodia
           </div>
         </div>
         <div class="bg-slate-50 rounded-lg p-4">

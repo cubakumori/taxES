@@ -28,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (175 tests actualmente)
+npm test            # Suite Vitest (206 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run parse:sample      # Parsea un DividendReport.csv de samples/
@@ -62,11 +62,11 @@ Capas:
 | Capa | Carpeta | Qué contiene |
 |---|---|---|
 | Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger + `schema.ts` (validación zod de los documentos importados) |
-| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), convenios, country names |
+| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `normativa.ts` (fuentes oficiales y vigencia), convenios, country names |
 | FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON cargado bajo demanda + lookup con fallback a día hábil anterior). Sin tipo, el importe queda marcado (`isFxMissing`) y no se calcula |
 | Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones |
 | Crypto | `src/lib/crypto/` | Envelope AES-GCM + PBKDF2 para el backup portable (Web Crypto, sin deps) |
-| Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías) |
+| Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías · gastos de custodia) |
 | UI | `src/components/`, `src/pages/` | Vue 3 Composition API + Pinia + Tailwind 4 |
 | Composables | `src/composables/` | Hooks reactivos reutilizables (p. ej. `useAnnualChecklist` persiste el checklist anual por `(taxYear, accountId)` vía IDB) |
 
@@ -108,9 +108,10 @@ Capas:
 1. Copiar `src/lib/rules/rules_IRPF_2025.ts` a `rules_IRPF_2026.ts`. Cambiar `RULES_VERSION` y `RULES_TAX_YEAR`.
 2. Revisar `src/lib/rules/treaty-rates.ts`: si algún convenio cambió con un protocolo, crear `treaty-rates_2026.ts` y usarlo desde el nuevo motor.
 3. Actualizar la lógica según el Manual de Renta del ejercicio (casillas nuevas, tramos, etc.).
-4. **Duplicar los tests** en `rules_IRPF_2026.test.ts` con fixtures adaptadas.
-5. En el store, seleccionar el motor según `doc.taxYear` (requeriría refactor: hoy está hardcoded a 2025, y el motor emite el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio).
-6. El motor FIFO (`src/lib/rules/fifo.ts`) es agnóstico al ejercicio y se reutiliza; si cambia la regla anti-elusión (ventanas 2m / 1a) sí tocaría parametrizarlo.
+4. En `src/lib/rules/normativa.ts`, añadir `NORMATIVA_IRPF_2026` con las fuentes del ejercicio (Orden del modelo 100 en el BOE, Manual Práctico, ayuda de Renta Web: sus URLs llevan el año) y la fecha `verifiedOn`, y apuntar `NORMATIVA_VIGENTE` a ella. Las vistas enlazan las fuentes por `id` con `FuenteLinks`, así que no hay que tocarlas.
+5. **Duplicar los tests** en `rules_IRPF_2026.test.ts` con fixtures adaptadas.
+6. En el store, seleccionar el motor según `doc.taxYear` (requeriría refactor: hoy está hardcoded a 2025, y el motor emite el aviso `rules-year-mismatch` cuando el extracto es de otro ejercicio).
+7. El motor FIFO (`src/lib/rules/fifo.ts`) es agnóstico al ejercicio y se reutiliza; si cambia la regla anti-elusión (ventanas 2m / 1a) sí tocaría parametrizarlo.
 
 ### Añadir un broker nuevo (p. ej. Degiro)
 
@@ -125,6 +126,7 @@ Capas:
 1. Añade la entrada en el array `groups` de `src/pages/Concepts.vue`.
 2. Añade un `<article id="...">` con el contenido.
 3. Respeta el estilo existente (breve, enlaces a fuentes oficiales AEAT/Hacienda, sin interpretar normativa).
+4. Para las fuentes, usa `<FuenteLinks :ids="[...]" />`: si la fuente no está en `src/lib/rules/normativa.ts`, añádela allí con su `id` en vez de escribir la URL en la vista (las de la AEAT llevan el año y cambian cada ejercicio).
 
 ### Actualizar los tipos BCE
 

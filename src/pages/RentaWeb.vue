@@ -4,14 +4,19 @@ import { ExternalLink, Upload } from 'lucide-vue-next'
 import { useSessionStore } from '@stores/session'
 import { formatEur, formatPct } from '@utils/format'
 import { getCountryName } from '@lib/rules'
+import NormativaStatus from '@components/NormativaStatus.vue'
+import FuenteLinks from '@components/FuenteLinks.vue'
 
 const store = useSessionStore()
 const summary = computed(() => store.summary)
 const dti = computed(() => summary.value?.dobleImposicionInternacional)
 const plusvalias = computed(() => summary.value?.plusvalias)
+const gastos = computed(() => summary.value?.gastos)
 
+// Por el íntegro, no por el neto: unos gastos que igualen los dividendos
+// extranjeros dejarían el neto a 0, pero sigue habiendo impuesto que deducir.
 const hasForeign = computed(
-  () => (dti.value?.rendimientosEur ?? 0) > 0.01,
+  () => (dti.value?.rendimientosIntegrosEur ?? 0) > 0.01,
 )
 const hasExcess = computed(
   () => (dti.value?.impuestoExcedenteEur ?? 0) > 0.01,
@@ -33,6 +38,7 @@ const countriesWithExcess = computed(() => {
         Paso a paso para volcar los números del resumen IRPF en el formulario
         oficial de la AEAT.
       </p>
+      <NormativaStatus class="mt-2" />
     </header>
 
     <!-- Sin datos -->
@@ -148,7 +154,8 @@ const countriesWithExcess = computed(() => {
         </div>
 
         <p class="mt-4 text-sm text-slate-700">
-          Crea un registro de alta con estos dos valores:
+          Crea un registro de alta con estos
+          {{ gastos ? 'tres' : 'dos' }} valores:
         </p>
         <table class="mt-3 w-full text-sm">
           <tbody class="divide-y divide-slate-100">
@@ -159,7 +166,7 @@ const countriesWithExcess = computed(() => {
                   >Ingresos íntegros</span
                 >
               </td>
-              <td class="text-right tabular-nums font-semibold">
+              <td class="text-right tabular-nums font-semibold whitespace-nowrap">
                 {{ formatEur(summary.casillaDividendos.ingresosIntegros) }}
               </td>
             </tr>
@@ -171,8 +178,22 @@ const countriesWithExcess = computed(() => {
                 >
                 <span class="text-xs text-slate-500">(solo España)</span>
               </td>
-              <td class="text-right tabular-nums font-semibold">
+              <td class="text-right tabular-nums font-semibold whitespace-nowrap">
                 {{ formatEur(summary.casillaDividendos.retenciones) }}
+              </td>
+            </tr>
+            <tr v-if="gastos">
+              <td class="py-2 pr-4">
+                Campo
+                <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-xs"
+                  >Gastos de administración y depósito de valores negociables</span
+                >
+                <span class="text-xs text-slate-500">
+                  (el programa lo lleva a la casilla {{ gastos.casilla }})</span
+                >
+              </td>
+              <td class="text-right tabular-nums font-semibold whitespace-nowrap">
+                {{ formatEur(gastos.custodia.totalEur) }}
               </td>
             </tr>
           </tbody>
@@ -182,7 +203,44 @@ const countriesWithExcess = computed(() => {
           El campo «Ingresos íntegros» recoge TODOS los dividendos brutos en
           euros (nacionales y extranjeros). «Retenciones» recoge SOLO las
           practicadas en España; las retenciones extranjeras van en el Paso 2.
+          <template v-if="gastos">
+            Los gastos son las comisiones de custodia del Informe de Actividad
+            (art. 26.1.a LIRPF); no incluyen las comisiones de compraventa, que
+            ya están en las plusvalías.
+          </template>
+          <FuenteLinks :ids="['ayuda-dividendos']" />
         </p>
+
+        <div
+          v-if="gastos && gastos.custodia.rowsExcludedMissingFx > 0"
+          class="mt-4 bg-red-50 border border-red-300 rounded-lg p-3 text-sm text-red-800"
+          role="alert"
+        >
+          <strong class="text-red-900">Gastos incompletos.</strong>
+          {{ gastos.custodia.rowsExcludedMissingFx }}
+          {{ gastos.custodia.rowsExcludedMissingFx === 1 ? 'comisión' : 'comisiones' }}
+          de custodia sin tipo de cambio del BCE
+          <strong>no {{ gastos.custodia.rowsExcludedMissingFx === 1 ? 'está incluida' : 'están incluidas' }}</strong>
+          en la cifra de arriba
+          (<span v-for="(p, i) in gastos.custodia.pendingFx" :key="p.currency" class="tabular-nums"
+            >{{ i > 0 ? ' · ' : '' }}{{ p.amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} {{ p.currency }}</span
+          >). Conviértelas a mano con el tipo oficial del día de cada cargo y
+          súmalas antes de declarar; si son de valores extranjeros, réstalas
+          también del rendimiento neto del Paso 2.
+        </div>
+
+        <div
+          v-if="gastos && gastos.adr.rows.length > 0"
+          class="mt-4 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-900"
+        >
+          <strong>Comisiones de ADR: {{ formatEur(gastos.adr.totalEur) }}</strong>
+          <template v-if="gastos.adr.rowsExcludedMissingFx > 0">
+            (más {{ gastos.adr.rowsExcludedMissingFx }} sin tipo de cambio)</template
+          >. Posible gasto deducible, pero interpretable: <strong>no está sumado</strong>
+          en el campo de gastos. Consulta con un asesor; si decides incluirlas,
+          súmalas al campo de gastos y réstalas también del rendimiento neto del
+          Paso 2.
+        </div>
       </section>
 
       <!-- Paso 2 -->
@@ -226,6 +284,13 @@ const countriesWithExcess = computed(() => {
                 {{ formatEur(dti!.rendimientosEur) }}
               </td>
             </tr>
+            <tr v-if="dti!.gastosAtribuidosEur > 0.005">
+              <td class="py-2 pr-4 pl-4 text-xs text-slate-500" colspan="2">
+                = {{ formatEur(dti!.rendimientosIntegrosEur) }} de dividendos
+                extranjeros íntegros − {{ formatEur(dti!.gastosAtribuidosEur) }}
+                de gastos de custodia atribuidos a valores extranjeros (Paso 1).
+              </td>
+            </tr>
             <tr>
               <td class="py-2 pr-4">
                 Campo
@@ -241,9 +306,15 @@ const countriesWithExcess = computed(() => {
         </table>
 
         <p class="mt-4 text-xs text-slate-500">
-          El «Impuesto satisfecho en el extranjero» ya está limitado al tope
-          del convenio por país. Lo que te retuvieron por encima del tope no se
-          puede introducir aquí.
+          Renta Web pide aquí el rendimiento <strong>neto</strong> obtenido en
+          el extranjero, es decir, los dividendos extranjeros íntegros menos los
+          gastos deducibles que les correspondan. El «Impuesto satisfecho en el
+          extranjero» ya está limitado al tope del convenio por país. Lo que te
+          retuvieron por encima del tope no se puede introducir aquí.
+          Renta Web deduce la menor de dos cantidades: ese impuesto satisfecho,
+          o lo que pagarías en España por esa renta (tu tipo medio del ahorro ×
+          el rendimiento neto extranjero).
+          <FuenteLinks :ids="['ayuda-doble-imposicion', 'manual-doble-imposicion']" />
         </p>
       </section>
 
@@ -386,6 +457,12 @@ const countriesWithExcess = computed(() => {
             rendimiento (excluido del Paso 1). Además reduce el coste de
             adquisición del ISIN; el motor FIFO lo aplica automáticamente al
             calcular plusvalías.
+          </li>
+          <li>
+            <strong>Gastos de custodia</strong>: los únicos gastos que se
+            restan de los dividendos son los de administración y depósito de
+            los valores. Salen de la sección «Tarifas» del Informe de Actividad:
+            si solo has cargado el DividendReport, el Paso 1 no los incluye.
           </li>
           <li>
             <strong>FIFO multi-año</strong>: para que el Paso 3 sea correcto,

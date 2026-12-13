@@ -33,6 +33,7 @@ import {
 } from '@lib/crypto/envelope'
 import {
   buildDividendsDetailCsv,
+  buildGastosCsv,
   buildPlusvaliasCsv,
   buildSummaryByCountryCsv,
 } from '@lib/export/session-csv'
@@ -475,6 +476,12 @@ export const useSessionStore = defineStore('session', () => {
     return buildPlusvaliasCsv(p)
   }
 
+  function exportGastosCsv(): string | null {
+    const g = summary.value?.gastos
+    if (!g) return null
+    return buildGastosCsv(g)
+  }
+
   function exportSessionJson(): string {
     const payload: SessionExportPayload = {
       app: 'taxES',
@@ -597,6 +604,7 @@ export const useSessionStore = defineStore('session', () => {
     exportSummaryCsv,
     exportDividendsCsv,
     exportPlusvaliasCsv,
+    exportGastosCsv,
     detectImportKind,
     readSessionImport,
     decryptSessionImport,

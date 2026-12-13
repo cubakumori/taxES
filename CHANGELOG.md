@@ -8,7 +8,49 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
-Correcciones de una revisión completa de seguridad y de código (12 hallazgos), más un fallo de persistencia descubierto al verificarlas.
+Correcciones de una revisión completa de seguridad y de código (12 hallazgos), más un fallo de persistencia descubierto al verificarlas. Además, cálculo de los gastos de administración y depósito deducibles (casilla 0037), y registro de la normativa aplicada con sus fuentes oficiales y aviso cuando las reglas se quedan atrasadas.
+
+### Feature — Gastos de administración y depósito de valores (casilla 0037)
+
+El parser ya clasificaba las comisiones de la sección «Tarifas» del Informe de Actividad, pero el motor las ignoraba: la app no restaba los únicos gastos que el art. 26.1.a LIRPF permite deducir de los rendimientos del capital mobiliario.
+
+- `src/lib/rules/gastos.ts` (nuevo): suma en euros las comisiones `custody` del ejercicio, con detalle línea a línea (fecha, descripción, valor, divisa, tipo de cambio, sección y fila del extracto). Las `adr-fee` se listan aparte como «posible gasto deducible, consulta con un asesor» y **no se suman**. `financing` y `other` no cuentan
+- Comisiones sin tipo de cambio (`isFxMissing`, p. ej. TWD, que el BCE no publica): fuera del total, contadas y con lo pendiente agregado por divisa (aviso `gastos-fx-missing`), igual que el FIFO con `hasMissingFx`
+- Comisiones fechadas fuera del ejercicio: excluidas y contadas (aviso `gastos-fuera-ejercicio`)
+- Doble imposición: `dobleImposicionInternacional.rendimientosEur` pasa a ser el rendimiento **neto** extranjero (íntegro − custodia atribuible). Nuevos campos `rendimientosIntegrosEur` y `gastosAtribuidosEur` para la trazabilidad. El impuesto satisfecho y el tope del convenio no cambian
+- UI: nueva tarjeta `GastosView.vue` en el resumen; la guía Renta Web añade el campo de gastos al Paso 1 y desglosa el neto del Paso 2; la vista imprimible incluye los gastos agregados por tipo, divisa y atribución; nuevo artículo «Gastos de custodia» en Conceptos
+- Export «CSV · gastos de custodia» (`buildGastosCsv`, vía `toCsv()`): una fila por comisión con su atribución y si suma o no en la casilla
+- Motor `IRPF_2025_v0.4.0`. 22 tests nuevos con comisiones sintéticas (EUR, USD, TWD sin tipo, ADR, devolución, fuera de ejercicio): 197 en total
+
+### Decisiones — Gastos de custodia y doble imposición
+
+- **Casilla verificada**: 0037, «Gastos fiscalmente deducibles: gastos de administración y depósito de valores negociables, exclusivamente», en el modelo 100 del ejercicio 2025 (Orden HAC/277/2026, BOE n.º 76, 27-3-2026). Renta Web la rellena a partir del campo «Gastos de administración y depósito de valores negociables» de la ventana de alta de los dividendos (casilla 0029), según la ayuda de Renta Web 2025, apartado 7.2.3.3. El criterio de qué es deducible sigue el Manual Práctico de Renta 2025, cap. 5
+- **Los gastos de custodia de valores extranjeros minoran los rendimientos netos de la doble imposición.** La ayuda de Renta Web 2025 (8.7.3.1) pide el «rendimiento neto reducido obtenido en el extranjero», y la deducción es la menor entre el impuesto pagado fuera y el tipo medio efectivo aplicado a la parte de base liquidable gravada en el extranjero. Restar los gastos solo puede bajar ese segundo límite: la deducción nunca sale inflada. El tope del convenio por país se sigue calculando sobre el bruto, porque el convenio limita la retención sobre el dividendo íntegro
+- **Las comisiones sin valor identificado se tratan como extranjeras.** Prorratearlas o ignorarlas podría inflar la renta extranjera; tratarlas como extranjeras es lo prudente. Se ve en pantalla («sin identificar») y en el CSV
+- **Las comisiones de ADR no minoran la renta extranjera**: solo se resta lo que se declara como gasto. Si el usuario decide deducirlas con su asesor, la UI le indica que las reste también del rendimiento neto extranjero
+- **Las comisiones sin tipo de cambio tampoco minoran la renta extranjera.** El aviso indica que, si se añaden a mano a la casilla 0037, hay que restarlas también del neto extranjero. Severidad `warn` (en el FIFO es `error`): dejarlas fuera no declara de más, solo deja de deducir
+- **Sin tipos de cambio manuales**: `main` aún no permite introducirlos (sigue en ROADMAP); no se ha duplicado aquí
+
+### Feature — Normativa aplicada, fuentes oficiales y aviso de reglas atrasadas
+
+- `src/lib/rules/normativa.ts` (nuevo): ficha del ejercicio de las reglas (`NORMATIVA_IRPF_2025`) con la fecha de la última comprobación (`verifiedOn`) y las fuentes oficiales contra las que se escribieron: Orden HAC/277/2026 (modelo 100), arts. 26, 33, 37 y 80 de la Ley del IRPF, Manual Práctico de Renta 2025, ayuda de Renta Web 2025 y convenios del Ministerio de Hacienda. Cada fuente tiene un `id` y se enlaza con `getFuente()`, de modo que las URLs y los títulos del ejercicio viven en un solo sitio; un id inexistente no compila
+- `checkRulesFreshness()`: compara el ejercicio de las reglas con el calendario, sin red. En cuanto cierra un ejercicio posterior (p. ej. desde el 1-1-2027 con reglas de 2025), la app avisa de que las casillas, los límites o los criterios pueden haber cambiado y remite al Manual y a la Orden del nuevo ejercicio
+- UI: `NormativaStatus.vue` muestra el ejercicio y la fecha de comprobación, con el aviso si procede, en el resumen, la guía Renta Web y Acerca de; la vista imprimible lo incluye en la cabecera. Nuevo artículo «Normativa y fuentes» en Conceptos con la lista completa y por qué la app no se actualiza sola
+- 9 tests nuevos (`normativa.test.ts`): la ficha corresponde al motor activo, solo enlaza a dominios oficiales por https, ids únicos y aviso de calendario: 206 en total
+
+### UX — Más explicación y fuentes junto a las cifras
+
+- Conceptos, «Doble imposición internacional»: explica los dos límites de la deducción (impuesto pagado fuera frente a tipo medio efectivo × rendimiento neto extranjero) y por qué Renta Web pide el neto
+- Conceptos, «Gastos de custodia»: definición legal de los gastos de administración y depósito y un ejemplo numérico de la casilla 0037 y del neto extranjero
+- La tarjeta de gastos, los pasos 1 y 2 de la guía Renta Web y la etiqueta «Rendimientos netos obtenidos en el extranjero» del resumen enlazan o explican su fuente oficial (`FuenteLinks.vue`)
+
+### Decisiones — La normativa no se descarga desde la app
+
+Se valoró que la app consultara la AEAT y el BOE (o una IA configurable) bajo demanda para actualizar las reglas. Se descarta dentro de la app por tres motivos: (1) privacidad, la app no hace peticiones de red (`connect-src 'self'`) y ni la AEAT ni el BOE permiten leer sus páginas desde otro dominio, así que haría falta un servidor intermedio; (2) prudencia, una casilla o un tope mal interpretados cambian la cuota, y las reglas son código revisado y con tests, no datos que se reescriban en caliente; (3) la normativa de un ejercicio se publica una vez al año (Orden del modelo 100 en marzo, Manual en abril), no cambia mientras se usa la app. En su lugar, la app declara qué normativa aplica y avisa por calendario cuando se queda atrasada. La revisión periódica asistida queda en ROADMAP para el flujo de desarrollo
+
+### Fix — Tablas de la vista imprimible desalineadas
+
+`Print.vue`: la clase `grid` de sus tablas coincidía con la utilidad `grid` de Tailwind (`display: grid`), que desalineaba cabeceras y filas en el desglose por país y en las plusvalías. El estilo de la vista fija ahora `display: table`.
 
 ### Seguridad — El servidor escucha solo en la máquina local
 
@@ -106,7 +148,7 @@ El histórico de tipos BCE (unos 700 kB) iba en el bundle de entrada. Ahora el p
 - `Concepts.vue`: «Divisas y tipo de cambio» explica qué tipo se usa en dividendos y en operaciones, qué ocurre cuando falta el tipo y que solo se admiten cuentas con base EUR; «Regla anti-elusión» describe qué marca exactamente la app
 - `README.md`, `CONTRIBUTING.md`, `CLAUDE.md` y `samples/README.md` alineados con todo lo anterior (CI, `HOST`, formatos del backup, carga diferida de los tipos BCE, scripts de `samples/`)
 - `ROADMAP.md`: añadidos el diferimiento automático de la regla anti-elusión y la introducción manual de tipos de cambio; retirado «hacer público el repo»
-- Versiones internas: motor `IRPF_2025_v0.3.0`, FIFO `FIFO_v0.2.0`
+- Versiones internas: motor `IRPF_2025_v0.4.0` (v0.3.0 con estas correcciones; v0.4.0 añade los gastos de custodia), FIFO `FIFO_v0.2.0`
 
 ### Tests
 

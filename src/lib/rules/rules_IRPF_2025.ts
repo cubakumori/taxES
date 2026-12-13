@@ -5,9 +5,13 @@
  * volcar en Renta Web:
  * - **Casilla 0029** (rendimientos del capital mobiliario, base del ahorro):
  *   suma de dividendos brutos tributables + retenciones practicadas en España.
+ * - **Casilla 0037** (gastos de administración y depósito, art. 26.1.a LIRPF):
+ *   comisiones de custodia del ejercicio. Las de ADR se muestran aparte como
+ *   posible gasto, sin sumarlas. Ver `gastos.ts`.
  * - **Deducción por doble imposición internacional** (base del ahorro):
- *   rendimientos brutos del extranjero + impuesto satisfecho en el extranjero
- *   respetando el límite máximo del convenio con cada país.
+ *   rendimientos netos del extranjero (brutos − gastos de custodia atribuibles)
+ *   + impuesto satisfecho en el extranjero respetando el límite máximo del
+ *   convenio con cada país (calculado sobre el bruto).
  *
  * Lo que SE EXCLUYE del tributable:
  * - Dividendos con `subtype: 'return-of-capital'` (no tributan; reducen coste).
@@ -20,6 +24,7 @@ import type {
   WithholdingEvent,
 } from '../parser/types'
 import { computeFifoGains } from './fifo'
+import { computeGastosAdministracionDeposito } from './gastos'
 import type {
   IrpfCasillaDividendos,
   IrpfCountrySummary,
@@ -29,7 +34,7 @@ import type {
 } from './types'
 import { getTreatyInfo } from './treaty-rates'
 
-export const RULES_VERSION = 'IRPF_2025_v0.3.0'
+export const RULES_VERSION = 'IRPF_2025_v0.4.0'
 
 /** Ejercicio para el que están escritas estas reglas (casillas, convenios). */
 export const RULES_TAX_YEAR = 2025
@@ -189,8 +194,22 @@ export function applyRulesIrpf2025(
 
   porPais.sort((a, b) => a.country.localeCompare(b.country))
 
+  // --- Gastos de administración y depósito (casilla 0037) ---
+  const gastosResult = computeGastosAdministracionDeposito(doc, taxYear)
+  const gastos = gastosResult.gastos
+  avisos.push(...gastosResult.notices)
+
+  // Renta Web pide el rendimiento NETO obtenido en el extranjero: los gastos
+  // de custodia atribuibles a valores extranjeros lo minoran. El tope del
+  // convenio (por país, arriba) sigue calculándose sobre el bruto, que es
+  // sobre lo que el convenio limita la retención.
+  const rendimientosIntegrosEur = foreignDividends.reduce((s, d) => s + d.gross.eur, 0)
+  const gastosAtribuidosEur = gastos?.atribuidosExtranjeroEur ?? 0
+
   const dobleImposicionInternacional: IrpfDoubleTaxationDeduction = {
-    rendimientosEur: foreignDividends.reduce((s, d) => s + d.gross.eur, 0),
+    rendimientosEur: Math.max(0, rendimientosIntegrosEur - gastosAtribuidosEur),
+    rendimientosIntegrosEur,
+    gastosAtribuidosEur,
     impuestoSatisfechoEur: totalDeducible,
     impuestoExcedenteEur: totalExcedente,
     porPais,
@@ -248,6 +267,7 @@ export function applyRulesIrpf2025(
     casillaDividendos,
     dobleImposicionInternacional,
     plusvalias,
+    gastos,
     avisos,
     generadoEl: new Date().toISOString(),
     motorReglasVersion: RULES_VERSION,

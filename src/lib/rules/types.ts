@@ -50,8 +50,20 @@ export interface IrpfCountrySummary {
  * obtenidos en el extranjero").
  */
 export interface IrpfDoubleTaxationDeduction {
-  /** Suma de dividendos brutos extranjeros (≠ ES) tributables en EUR. */
+  /**
+   * Rendimiento NETO del capital mobiliario obtenido en el extranjero (EUR):
+   * `rendimientosIntegrosEur − gastosAtribuidosEur`, nunca negativo. Es lo
+   * que pide Renta Web en la deducción (ayuda AEAT 8.7.3.1).
+   */
   rendimientosEur: number
+  /** Suma de dividendos brutos extranjeros (≠ ES) tributables en EUR. */
+  rendimientosIntegrosEur: number
+  /**
+   * Gastos de custodia deducibles atribuidos a valores extranjeros (o sin
+   * valor identificado) que minoran `rendimientosIntegrosEur`. Ver
+   * `IrpfGastosDeducibles.atribuidosExtranjeroEur`.
+   */
+  gastosAtribuidosEur: number
   /** Suma de deducibles aplicados tras límite de convenio por país. */
   impuestoSatisfechoEur: number
   /** Suma de excedentes no recuperables. */
@@ -141,6 +153,100 @@ export interface IrpfGainLossSummary {
   rows: IrpfGainLossRow[]
 }
 
+/**
+ * A qué rendimientos se atribuye una comisión a efectos de la doble imposición:
+ * - `foreign`: el valor identificado es extranjero (ISIN ≠ ES).
+ * - `spain`: el valor identificado es español.
+ * - `unknown`: el extracto no permite saber de qué valor es. Se trata como
+ *   extranjero (criterio conservador: minora la renta extranjera y, con ella,
+ *   el límite de la deducción por doble imposición).
+ */
+export type IrpfGastoAttribution = 'foreign' | 'spain' | 'unknown'
+
+/** Una comisión de la sección «Tarifas» del extracto, línea a línea. */
+export interface IrpfGastoRow {
+  /** Id del `FeeEvent` de origen. */
+  eventId: string
+  date: IsoDate
+  feeType: 'custody' | 'adr-fee'
+  /** Descripción tal como aparece en el extracto. */
+  description: string
+  symbol?: string
+  isin?: string
+  /** País del valor, si se ha identificado. */
+  country?: CountryCode
+  attribution: IrpfGastoAttribution
+  currency: string
+  /**
+   * Coste en la divisa original, en positivo. Una devolución de comisión
+   * aparece en negativo y resta.
+   */
+  amount: number
+  /** Tipo de cambio aplicado (1 unidad de `currency` → EUR); 0 si falta. */
+  fxRate: number
+  /** Coste en EUR (mismo signo que `amount`). 0 y SIN significado si `hasMissingFx`. */
+  eur: number
+  /** Sin tipo de cambio a euros: la fila queda FUERA de los totales. */
+  hasMissingFx: boolean
+  /** Sección del extracto de la que procede (auditoría). */
+  section: string
+  /** Fila de datos dentro de la sección, 0-indexed (`Provenance.rowIndex`). */
+  rowIndex: number
+}
+
+/** Importe pendiente de convertir a euros, agregado por divisa. */
+export interface IrpfPendingFx {
+  currency: string
+  /** Número de comisiones afectadas. */
+  count: number
+  /** Suma de los costes en la divisa original. */
+  amount: number
+}
+
+/** Un grupo de comisiones del ejercicio (custodia o ADR) con su total. */
+export interface IrpfGastoGroup {
+  /**
+   * Suma en EUR de las filas con tipo de cambio (nunca negativa). Si
+   * `rowsExcludedMissingFx` > 0, está INCOMPLETA.
+   */
+  totalEur: number
+  /** Comisiones del ejercicio, ordenadas por fecha. */
+  rows: IrpfGastoRow[]
+  /** Filas sin tipo de cambio, excluidas de `totalEur`. */
+  rowsExcludedMissingFx: number
+  /** Lo que falta por convertir a mano, por divisa. */
+  pendingFx: IrpfPendingFx[]
+}
+
+/**
+ * Gastos de administración y depósito de valores negociables (art. 26.1.a
+ * LIRPF), únicos gastos deducibles de los rendimientos del capital mobiliario
+ * de la base del ahorro. En Renta Web se introducen en la ventana de alta de
+ * los dividendos (casilla 0029, campo «Gastos de administración y depósito de
+ * valores negociables») y el programa los lleva a la casilla 0037.
+ */
+export interface IrpfGastosDeducibles {
+  casilla: '0037'
+  label: string
+  /** Dónde se introducen en Renta Web y fuente de la numeración. */
+  casillaNote: string
+  /** Comisiones de custodia del ejercicio: total CALCULADO y deducible. */
+  custodia: IrpfGastoGroup
+  /**
+   * Comisiones de ADR del ejercicio: posible gasto deducible, interpretable.
+   * NO se suman al total ni minoran la renta extranjera.
+   */
+  adr: IrpfGastoGroup
+  /**
+   * Parte de `custodia.totalEur` atribuida a valores extranjeros o sin valor
+   * identificado. Minora los rendimientos netos del extranjero de la
+   * deducción por doble imposición.
+   */
+  atribuidosExtranjeroEur: number
+  /** Comisiones de custodia o ADR fechadas fuera del ejercicio: no cuentan. */
+  eventsOutsideYear: number
+}
+
 /** Resumen IRPF completo — salida del motor de reglas. */
 export interface IrpfSummary {
   taxYear: number
@@ -153,6 +259,12 @@ export interface IrpfSummary {
    * Plusvalías/minusvalías FIFO. `undefined` si no hubo ventas en el ejercicio.
    */
   plusvalias?: IrpfGainLossSummary
+  /**
+   * Gastos de administración y depósito. `undefined` si el extracto no trae
+   * comisiones de custodia ni de ADR (p. ej. solo se cargó el DividendReport,
+   * que no incluye la sección «Tarifas»).
+   */
+  gastos?: IrpfGastosDeducibles
   avisos: IrpfNotice[]
   generadoEl: string
   motorReglasVersion: string
