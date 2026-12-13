@@ -18,6 +18,7 @@ coverage
 # repo. Sin la barra inicial, git interpretaba la regla como "cualquier
 # directorio ibkr/ en el árbol".
 /ibkr/
+my.docs/
 
 # Notas estratégicas privadas (no para repo público)
 MONETIZATION.md
