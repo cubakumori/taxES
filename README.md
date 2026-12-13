@@ -2,7 +2,7 @@
 
 Prepara tu declaración de la renta española (IRPF) a partir del extracto anual de **Interactive Brokers**. Client-side puro: los datos nunca salen de tu navegador.
 
-Foco: dividendos, retenciones, deducción por doble imposición internacional, y **plusvalías/minusvalías FIFO** por transmisión de valores. El resumen te da los importes exactos listos para volcar en las casillas de Renta Web, con el desglose por país, los avisos de retenciones por encima del convenio, y una guía paso a paso para el formulario oficial.
+Foco: dividendos, intereses, retenciones, gastos de custodia, deducción por doble imposición internacional, y **plusvalías/minusvalías FIFO** por transmisión de valores. El resumen te da los importes exactos listos para volcar en las casillas de Renta Web, con el desglose por país, los avisos de retenciones por encima del convenio, y una guía paso a paso para el formulario oficial.
 
 ---
 
@@ -18,6 +18,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 
 - Parsea el `DividendReport.csv` y/o el `Informe de Actividad.csv` anual de IBKR.
 - Calcula **Casilla 0029** (ingresos íntegros + retenciones practicadas en España).
+- Calcula la **casilla 0027** (intereses de la cuenta) a partir de la sección de intereses del Informe de Actividad, con detalle línea a línea. Los intereses pagados (margen, saldo deudor) se señalan como no deducibles.
 - Calcula los **gastos de administración y depósito** deducibles (casilla 0037, art. 26.1.a LIRPF) a partir de las comisiones de custodia del Informe de Actividad, con detalle línea a línea. Las comisiones de ADR se muestran aparte como posible gasto, sin sumarlas.
 - Calcula la **deducción por doble imposición internacional** (base del ahorro) sobre el rendimiento neto extranjero, aplicando el tope del convenio bilateral con cada país. Destaca el excedente no recuperable.
 - Calcula **ganancias y pérdidas patrimoniales FIFO** por transmisión de valores, agregando multi-año por `accountId`: una venta en 2025 puede consumir lotes cargados en la sesión de 2024 sin re-subir los CSV. Flags de **regla anti-elusión** (2 meses ES / 1 año resto) y **base de coste incompleta** cuando faltan compras previas.
@@ -27,7 +28,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico incluido en la app, 30 divisas desde 2020, refrescado cada semana). Si falta el tipo de una operación, la venta se marca como «sin tipo de cambio» y queda fuera de los totales en vez de calcularse mal.
 - Persiste múltiples sesiones (años, cuentas) en IndexedDB del navegador.
 - Explica cada cifra y enlaza su fuente oficial (Ley del IRPF, Orden del modelo 100, Manual de Renta, ayuda de Renta Web). Indica qué normativa aplica y cuándo se comprobó, y avisa cuando las reglas se quedan atrasadas respecto al ejercicio que toca declarar.
-- **Exports**: JSON (sesión reimportable), CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia) y **backup cifrado portable** (AES-GCM-256 con passphrase, PBKDF2-SHA256 600k iter) para guardar en Drive / USB.
+- **Exports**: JSON (sesión reimportable), CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia · intereses) y **backup cifrado portable** (AES-GCM-256 con passphrase, PBKDF2-SHA256 600k iter) para guardar en Drive / USB.
 - Vista imprimible optimizada → guardar como PDF desde el navegador.
 - Acápite didáctico con explicaciones breves de cada concepto y enlaces a las fuentes oficiales (AEAT, Hacienda).
 - Guía paso a paso mostrando qué valor concreto de tu sesión va en cada casilla de Renta Web.
@@ -47,7 +48,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Frontend**: Vite 7 + Vue 3 + TypeScript + Tailwind CSS 4 + Pinia + vue-router + lucide-vue-next.
 - **Backend mínimo**: Express (Node) en el mismo proceso que Vite vía `server.ts` (corre con `tsx`). En producción aplica `helmet` con CSP estricta (`default-src 'self'`, sin `unsafe-eval`). Sin lock-in a ningún PaaS; deployable en un VPS genérico con `node server.ts`, en un hosting estático (Cloudflare Pages, Netlify, etc.) servido directamente desde `dist/`, o como zip portable.
 - **Despliegue estático**: `public/_headers` y `public/_redirects` replican la CSP de `helmet` y el SPA fallback de `vue-router` para hostings tipo Cloudflare Pages, donde no hay Express. La política de seguridad es la misma en ambos canales.
-- **Tests**: Vitest (213 tests: lógica pura y store).
+- **Tests**: Vitest (230 tests: lógica pura y store).
 - **Cifrado**: Web Crypto API nativa (sin dependencias externas) para el backup portable.
 - **FX**: Tipos de cambio del BCE incluidos como JSON y cargados bajo demanda (no pesan en el arranque). `npm run fx:update` descarga la última versión; un workflow de GitHub Actions lo hace cada lunes.
 

@@ -2,6 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ACTIVITY_STATEMENT_WITH_BUYS_2024,
+  ACTIVITY_STATEMENT_WITH_FEES_2025,
+  ACTIVITY_STATEMENT_WITH_INTEREST_2025,
   ACTIVITY_STATEMENT_WITH_SELLS_2025,
   DIVIDEND_REPORT_BASIC_2025,
 } from '@lib/__fixtures__'
@@ -122,6 +124,23 @@ describe('session store — persistencia', () => {
     expect(store.currentTaxYear).toBe(2024)
     await store.switchSession(SESSION_2025)
     expect(store.summary?.plusvalias?.rows.length).toBeGreaterThan(0)
+  })
+
+  it('genera resumen con solo intereses o solo gastos de custodia, y no con compras sueltas', async () => {
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_BUYS_2024))
+    await waitForSaved(SESSION_2024)
+    expect(store.summary).toBeNull()
+
+    await store.newSession()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_INTEREST_2025))
+    expect(store.summary?.intereses?.casilla).toBe('0027')
+    expect(store.summary?.intereses?.ingresosIntegros).toBeGreaterThan(0)
+
+    await store.newSession()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_FEES_2025))
+    expect(store.summary?.gastos?.custodia.totalEur).toBeGreaterThan(0)
+    expect(store.summary?.casillaDividendos.ingresosIntegros).toBe(0)
   })
 })
 

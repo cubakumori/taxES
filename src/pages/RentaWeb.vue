@@ -9,6 +9,7 @@ import FuenteLinks from '@components/FuenteLinks.vue'
 
 const store = useSessionStore()
 const summary = computed(() => store.summary)
+const intereses = computed(() => summary.value?.intereses)
 const dti = computed(() => summary.value?.dobleImposicionInternacional)
 const plusvalias = computed(() => summary.value?.plusvalias)
 const gastos = computed(() => summary.value?.gastos)
@@ -241,6 +242,69 @@ const countriesWithExcess = computed(() => {
           súmalas al campo de gastos y réstalas también del rendimiento neto del
           Paso 2.
         </div>
+
+        <!-- Intereses (casilla 0027), mismo apartado de Renta Web -->
+        <template v-if="intereses">
+          <h3 class="mt-8 text-base font-semibold">Intereses de la cuenta</h3>
+          <div class="mt-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded p-3">
+            Rendimientos del capital mobiliario
+            <span class="text-slate-400">→</span>
+            Intereses de cuentas, depósitos y activos financieros en general
+            <span class="text-slate-400">→</span>
+            <span class="bg-amber-100 text-amber-800 px-1.5 rounded">Casilla {{ intereses.casilla }}</span>
+          </div>
+          <p class="mt-4 text-sm text-slate-700">Crea otro registro de alta, aparte del de los dividendos:</p>
+          <table class="mt-3 w-full text-sm">
+            <tbody class="divide-y divide-slate-100">
+              <tr>
+                <td class="py-2 pr-4">
+                  Campo
+                  <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-xs"
+                    >Ingresos íntegros</span
+                  >
+                </td>
+                <td class="text-right tabular-nums font-semibold whitespace-nowrap">
+                  {{ formatEur(intereses.ingresosIntegros) }}
+                </td>
+              </tr>
+              <tr>
+                <td class="py-2 pr-4">
+                  Campo
+                  <span class="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-xs"
+                    >Retenciones</span
+                  >
+                  <span class="text-xs text-slate-500">(solo España)</span>
+                </td>
+                <td class="text-right tabular-nums font-semibold whitespace-nowrap">
+                  {{ formatEur(intereses.retenciones) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="mt-4 text-xs text-slate-500">
+            A los intereses de cuentas y depósitos no se les puede restar ningún
+            gasto: los de custodia van solo en el registro de los dividendos. Los
+            intereses que pagas (margen, saldo deudor) tampoco se restan.
+            <FuenteLinks :ids="['ayuda-intereses']" :tax-year="summary.motorReglasEjercicio" />
+          </p>
+          <div
+            v-if="intereses.rowsExcludedMissingFx > 0"
+            class="mt-4 bg-red-50 border border-red-300 rounded-lg p-3 text-sm text-red-800"
+            role="alert"
+          >
+            <strong class="text-red-900">Intereses incompletos.</strong>
+            {{ intereses.rowsExcludedMissingFx }}
+            {{ intereses.rowsExcludedMissingFx === 1 ? 'abono' : 'abonos' }} sin tipo de
+            cambio del BCE
+            <strong>no {{ intereses.rowsExcludedMissingFx === 1 ? 'está incluido' : 'están incluidos' }}</strong>
+            en la cifra de arriba
+            (<span v-for="(p, i) in intereses.pendingFx" :key="p.currency" class="tabular-nums"
+              >{{ i > 0 ? ' · ' : '' }}{{ p.amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }} {{ p.currency }}</span
+            >). {{ intereses.rowsExcludedMissingFx === 1 ? 'Conviértelo' : 'Conviértelos' }} a mano
+            con el tipo oficial del día de cada abono y
+            {{ intereses.rowsExcludedMissingFx === 1 ? 'súmalo' : 'súmalos' }} antes de declarar.
+          </div>
+        </template>
       </section>
 
       <!-- Paso 2 -->
@@ -466,6 +530,12 @@ const countriesWithExcess = computed(() => {
             restan de los dividendos son los de administración y depósito de
             los valores. Salen de la sección «Tarifas» del Informe de Actividad:
             si solo has cargado el DividendReport, el Paso 1 no los incluye.
+          </li>
+          <li>
+            <strong>Intereses de diciembre</strong>: IBKR los abona a primeros
+            de enero, así que aparecen en el extracto del año siguiente y taxES
+            los deja para ese ejercicio. Como los gastos, salen del Informe de
+            Actividad (sección «Interés»), no del DividendReport.
           </li>
           <li>
             <strong>FIFO multi-año</strong>: para que el Paso 3 sea correcto,

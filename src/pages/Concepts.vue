@@ -24,6 +24,7 @@ const groups: SectionGroup[] = [
     sections: [
       { id: 'base-ahorro', title: 'Base del ahorro' },
       { id: 'dividendos', title: 'Dividendos: bruto, neto, retención' },
+      { id: 'intereses', title: 'Intereses de la cuenta' },
       { id: 'divisas', title: 'Divisas y tipo de cambio' },
     ],
   },
@@ -220,6 +221,74 @@ Neto:        24,62 €  (lo que aparece en tu cuenta)</pre>
             <RouterLink to="#doble-imposicion" class="text-blue-600 hover:underline"
               >doble imposición internacional</RouterLink
             >.
+          </p>
+        </div>
+      </article>
+
+      <article id="intereses" class="scroll-mt-20">
+        <h2 class="text-2xl font-bold">Intereses de la cuenta</h2>
+        <div class="mt-3 space-y-3 text-slate-700">
+          <p>
+            Lo que el broker te paga por el saldo en efectivo de la cuenta es un
+            rendimiento del capital mobiliario «por la cesión a terceros de
+            capitales propios» (art. 25.2 LIRPF). Tributa en la
+            <RouterLink to="#base-ahorro" class="text-blue-600 hover:underline"
+              >base del ahorro</RouterLink
+            >, como los dividendos, pero va en su propia casilla: la
+            <strong>0027</strong> («Intereses de cuentas, depósitos y activos
+            financieros en general», numeración del modelo 100 de 2025).
+          </p>
+          <ul class="list-disc pl-6 space-y-1">
+            <li>
+              <strong>En Renta Web</strong>: un registro de alta aparte del de los
+              dividendos, con dos campos: «Ingresos íntegros» y «Retenciones».
+              IBKR no practica retenciones españolas, así que el segundo va a 0.
+            </li>
+            <li>
+              <strong>Sin gastos</strong>: a los intereses de cuentas y depósitos
+              no se les puede restar ningún gasto. Los de custodia van solo en la
+              ventana de los dividendos.
+            </li>
+            <li>
+              <strong>Intereses que pagas</strong> (por saldo deudor, margen o
+              tipos negativos): no son deducibles ni se compensan con los que
+              cobras. La app los cuenta y lo avisa, pero no los resta.
+            </li>
+            <li>
+              <strong>En IBKR</strong> salen de la sección «Interés» del Informe de
+              Actividad. Con solo el DividendReport la app no los ve.
+            </li>
+            <li>
+              <strong>¿Qué año?</strong> IBKR abona a primeros de mes los
+              intereses del mes anterior, así que los de diciembre llegan en
+              enero. La app imputa cada interés por su fecha de abono y deja esos
+              para el año siguiente, con aviso. La ley los imputa al ejercicio en
+              que son exigibles (art. 14.1.a LIRPF): si tienes dudas con algún
+              caso, consúltalo con un asesor.
+            </li>
+            <li>
+              <strong>Retención en origen</strong>: si el extracto trae
+              retenciones sobre intereses, la app avisa y no las suma: no van en
+              el campo «Retenciones» (solo admite las españolas) ni en la
+              deducción por doble imposición. Consúltalo con un asesor.
+            </li>
+          </ul>
+          <p><strong>Ejemplo</strong>:</p>
+          <pre class="bg-slate-100 rounded p-3 text-xs font-mono overflow-x-auto">04-02-2025  EUR Credit Interest for Jan-2025     1,23 €
+04-03-2025  USD Credit Interest for Feb-2025     2,50 USD → 2,37 €
+05-05-2025  EUR Debit Interest for Apr-2025     -0,50 €   (no deducible)
+05-01-2026  EUR Credit Interest for Dec-2025     0,80 €   (va a 2026)
+
+Casilla 0027 · Ingresos íntegros                 3,60 €
+Casilla 0027 · Retenciones                       0,00 €</pre>
+          <p class="text-xs text-slate-400">
+            Los dólares se pasan a euros con el tipo del BCE del día de cada abono
+            (aquí, el del 4 de marzo de 2025).
+          </p>
+          <p class="text-xs text-slate-500">
+            <FuenteLinks
+              :ids="['lirpf-art-25', 'lirpf-art-14', 'ayuda-intereses', 'orden-modelo-100']"
+            />
           </p>
         </div>
       </article>
@@ -621,9 +690,14 @@ Esta ganancia va a la base del ahorro.</pre>
         <h2 class="text-2xl font-bold">Gastos de custodia (administración y depósito)</h2>
         <div class="mt-3 space-y-3 text-slate-700">
           <p>
-            De los dividendos e intereses solo se puede restar un tipo de gasto:
-            lo que te cobra el broker o el banco por el <strong>depósito y la
-            administración de tus valores</strong> (art. 26.1.a LIRPF). Ningún
+            De los dividendos (y, en general, de los rendimientos de valores
+            negociables) solo se puede restar un tipo de gasto: lo que te cobra
+            el broker o el banco por el <strong>depósito y la administración de
+            tus valores</strong> (art. 26.1.a LIRPF). A los
+            <RouterLink to="#intereses" class="text-blue-600 hover:underline"
+              >intereses de cuentas y depósitos</RouterLink
+            >
+            no se les puede restar ninguno. Ningún
             otro concepto es deducible: ni la gestión discrecional de carteras,
             ni los intereses de margen, ni las suscripciones de datos de
             mercado. Las comisiones de compraventa tampoco van aquí; ya cuentan

@@ -37,6 +37,7 @@ import {
   type FeeEvent,
   type FxConversionEvent,
   type Instrument,
+  type InterestEvent,
   type Money,
   PARSER_VERSION,
   type ParserWarning,
@@ -394,6 +395,122 @@ function parseFees(
 }
 
 /**
+ * Nombres de la sección de intereses según el idioma del extracto. Solo se ha
+ * visto la versión española de las demás secciones; se aceptan también los
+ * nombres en inglés para no perder intereses si el extracto viene en ese idioma.
+ */
+const INTEREST_SECTIONS = ['Interés', 'Intereses', 'Interest'] as const
+const WITHHOLDING_SECTIONS = ['Retención de impuestos', 'Withholding Tax'] as const
+const CURRENCY_RE = /^[A-Z]{3}$/
+
+function firstSection(
+  sections: Map<string, CsvSection>,
+  names: readonly string[],
+): { name: string; section: CsvSection } | undefined {
+  for (const name of names) {
+    const section = sections.get(name)
+    if (section?.header) return { name, section }
+  }
+  return undefined
+}
+
+/** Origen del interés a partir de su descripción. */
+function classifyInterest(description: string): InterestEvent['source'] {
+  const d = description.toLowerCase()
+  if (d.includes('coupon') || d.includes('cupón') || d.includes('cupon')) return 'bond-coupon'
+  if (d.includes('short') || d.includes('corto')) return 'other'
+  return 'cash-account'
+}
+
+/**
+ * Sección de intereses del Informe de Actividad. Los importes positivos son
+ * intereses cobrados (`InterestEvent`); los negativos, intereses pagados
+ * (saldo deudor, margen o tipos negativos), que no son deducibles y se
+ * emiten como `FeeEvent` de tipo `financing`. Las filas de totales (sin
+ * divisa de tres letras ni fecha) se ignoran.
+ */
+function parseInterest(
+  sections: Map<string, CsvSection>,
+  missing: MissingFx,
+): { interest: InterestEvent[]; costs: FeeEvent[] } {
+  const interest: InterestEvent[] = []
+  const costs: FeeEvent[] = []
+  const found = firstSection(sections, INTEREST_SECTIONS)
+  if (!found) return { interest, costs }
+  const { name, section } = found
+
+  for (let i = 0; i < section.rows.length; i++) {
+    const row = section.rows[i]
+    if (row[1] !== 'Data') continue
+    const rec = rowToRecord(row, section.header!)
+    const currency = rec.Divisa ?? rec.Currency ?? ''
+    const date = normalizeIbkrDate(rec.Fecha ?? rec.Date ?? '')
+    const description = rec['Descripción'] ?? rec.Description ?? ''
+    const amount = num(rec.Cantidad ?? rec.Amount ?? '')
+    if (!CURRENCY_RE.test(currency) || !date || amount === 0) continue
+
+    const provenance: Provenance = { source: 'ibkr-csv', section: name, rowIndex: i, raw: rec }
+    const money = makeMoney(amount, currency, date, missing, `${name}:${i}`)
+    if (amount > 0) {
+      interest.push({
+        id: uuid(),
+        kind: 'interest',
+        date,
+        provenance,
+        gross: money,
+        source: classifyInterest(description),
+      })
+    } else {
+      costs.push({
+        id: uuid(),
+        kind: 'fee',
+        date,
+        provenance,
+        amount: money,
+        feeType: 'financing',
+      })
+    }
+  }
+  return { interest, costs }
+}
+
+/**
+ * El parser no convierte en eventos las retenciones del Informe de Actividad
+ * (las de dividendos salen del DividendReport). Las que recaen sobre intereses
+ * no tienen otra fuente, así que se avisa de ellas para revisarlas a mano.
+ */
+function warnInterestWithholding(
+  sections: Map<string, CsvSection>,
+  warnings: ParserWarning[],
+): void {
+  const found = firstSection(sections, WITHHOLDING_SECTIONS)
+  if (!found) return
+  const byCurrency = new Map<string, { count: number; amount: number }>()
+  for (const row of found.section.rows) {
+    if (row[1] !== 'Data') continue
+    const rec = rowToRecord(row, found.section.header!)
+    const currency = rec.Divisa ?? rec.Currency ?? ''
+    const description = (rec['Descripción'] ?? rec.Description ?? '').toLowerCase()
+    if (!CURRENCY_RE.test(currency)) continue
+    const isInterest = description.includes('interest') || description.includes('interés')
+    if (!isInterest || description.includes('dividend')) continue
+    const acc = byCurrency.get(currency) ?? { count: 0, amount: 0 }
+    acc.count += 1
+    acc.amount += Math.abs(num(rec.Cantidad ?? rec.Amount ?? ''))
+    byCurrency.set(currency, acc)
+  }
+  if (byCurrency.size === 0) return
+  const detail = [...byCurrency]
+    .map(([cur, { count, amount }]) => `${amount.toFixed(2)} ${cur} en ${count}`)
+    .join(', ')
+  warnings.push({
+    severity: 'warn',
+    code: 'interest-withholding',
+    message: `El extracto trae retenciones sobre intereses (${detail}). taxES no las suma: no van en las retenciones de la casilla 0027, que son solo las practicadas en España, y no se incluyen en la deducción por doble imposición. Si son retenciones en origen, podrían dar derecho a esa deducción: consúltalo con un asesor.`,
+  })
+}
+
+/**
  * Extrae los totales que el propio Informe de Actividad calcula para
  * Dividendos y Retención de impuestos. Usados para cross-validation con el
  * DividendReport.csv sin tener que parsear cada fila fiscalmente.
@@ -502,12 +619,18 @@ export function parseIbkrActivityStatement(csvText: string): StatementDocument {
   const { trades, fxSkipped } = parseTrades(sections, catalog, warnings, missingFx)
   void fxSkipped
   const fees = parseFees(sections, catalog, warnings, missingFx)
+  const { interest, costs: interestCosts } = parseInterest(sections, missingFx)
+  warnInterestWithholding(sections, warnings)
   const cashTxs = parseCashTransactions(sections, warnings, missingFx)
   emitFxWarnings(warnings, missingFx)
 
-  const events: StatementEvent[] = [...trades, ...fees, ...cashTxs].sort((a, b) =>
-    a.date.localeCompare(b.date),
-  )
+  const events: StatementEvent[] = [
+    ...trades,
+    ...fees,
+    ...interest,
+    ...interestCosts,
+    ...cashTxs,
+  ].sort((a, b) => a.date.localeCompare(b.date))
 
   // Si el período no se extrajo del Statement, inferirlo de los eventos.
   if ((!accountInfo.periodFrom || !accountInfo.periodTo) && events.length > 0) {

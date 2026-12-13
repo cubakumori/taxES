@@ -127,6 +127,47 @@ Tarifas,Data,Otras comisiones,EUR,2026-01-05,Custodian Safekeeping Fee EUR,-2.00
 `
 
 /**
+ * Informe de Actividad con intereses (casilla 0027), todo sintético:
+ * - Intereses cobrados en EUR (1,23) y USD (2,50) → suman.
+ * - CNH (yuan offshore, el BCE no lo publica) 10,00 → sin tipo de cambio.
+ * - Interés pagado en EUR (−0,50) → coste de financiación, no deducible.
+ * - Intereses de diciembre abonados el 5-1-2026 → fuera del ejercicio.
+ * - Una retención en origen sobre intereses USD → aviso, no se suma.
+ */
+export const ACTIVITY_STATEMENT_WITH_INTEREST_2025 = `Statement,Header,Nombre del campo,Valor del campo
+Statement,Data,BrokerName,Interactive Brokers Ireland Limited
+Statement,Data,Title,Informe de actividad
+Statement,Data,Period,"Enero 1, 2025 - Diciembre 31, 2025"
+Información sobre la cuenta,Header,Nombre del campo,Valor del campo
+Información sobre la cuenta,Data,Cuenta,U00001234
+Información sobre la cuenta,Data,Divisa base,EUR
+Interés,Header,Divisa,Fecha,Descripción,Cantidad
+Interés,Data,EUR,2025-02-04,EUR Credit Interest for Jan-2025,1.23
+Interés,Data,USD,2025-03-04,USD Credit Interest for Feb-2025,2.50
+Interés,Data,CNH,2025-04-03,CNH Credit Interest for Mar-2025,10.00
+Interés,Data,EUR,2025-05-05,EUR Debit Interest for Apr-2025,-0.50
+Interés,Data,EUR,2026-01-05,EUR Credit Interest for Dec-2025,0.80
+Interés,Data,Total,,,14.03
+Interés,Data,Total en EUR,,,3.10
+Retención de impuestos,Header,Divisa,Fecha,Descripción,Cantidad,Código
+Retención de impuestos,Data,USD,2025-03-04,USD Credit Interest for Feb-2025 - US Impuestos,-0.25,
+Retención de impuestos,Data,Total Retención de impuestos en EUR,,,-0.23,
+`
+
+/** Lo mismo con los nombres en inglés de un extracto en ese idioma. */
+export const ACTIVITY_STATEMENT_WITH_INTEREST_EN_2025 = `Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Interactive Brokers Ireland Limited
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"January 1, 2025 - December 31, 2025"
+Información sobre la cuenta,Header,Nombre del campo,Valor del campo
+Información sobre la cuenta,Data,Cuenta,U00001234
+Información sobre la cuenta,Data,Divisa base,EUR
+Interest,Header,Currency,Date,Description,Amount
+Interest,Data,EUR,2025-02-04,EUR Credit Interest for Jan-2025,1.23
+Interest,Data,Total,,,1.23
+`
+
+/**
  * Informe de Actividad que cubre los mismos dividendos del DividendReport básico
  * + trades, fees y movimientos de caja. Los totales "Total … en EUR" cuadran
  * con los del DividendReport (misma base 2025).

@@ -10,7 +10,7 @@ Herramienta web para residentes fiscales en España que operan con **Interactive
 
 - **Dividendos** (casilla **0029**): ingresos íntegros brutos en euros.
 - **Retenciones españolas** en esa misma casilla (normalmente **0 €** con IBKR).
-- **Intereses de cuentas** (casilla **0027**) si los hubiera (parser aún no emite `InterestEvent`; pendiente en ROADMAP).
+- **Intereses de cuentas** (casilla **0027**): abonos de la sección «Interés» del Informe de Actividad, sumados en euros con detalle línea a línea (`src/lib/rules/intereses.ts`). Retenciones 0 (IBKR no practica retenciones españolas) y sin gastos deducibles. Se imputan por fecha de abono: los de diciembre, abonados en enero, van al ejercicio siguiente (con aviso). Los intereses pagados (`financing`) no son deducibles; las retenciones en origen sobre intereses solo generan el aviso `interest-withholding`. No entran en la doble imposición.
 - **Gastos de administración y depósito** (casilla **0037**, art. 26.1.a LIRPF): comisiones `custody` del ejercicio, sumadas en euros con detalle línea a línea (`src/lib/rules/gastos.ts`). Las `adr-fee` se listan aparte como «posible gasto, consulta con un asesor» y **no se suman**; `financing` y `other` no cuentan. En Renta Web van en la ventana de alta de la casilla 0029 (campo «Gastos de administración y depósito de valores negociables»).
 - **Deducción por doble imposición internacional** (base del ahorro): rendimientos **netos** del capital mobiliario obtenidos en el extranjero (bruto − custodia atribuible a valores extranjeros o sin valor identificado) + impuesto satisfecho en el extranjero, con el **límite del convenio** (USA 15 %, UK 10 %, DE 15 %, FR 15 %…) calculado sobre el bruto.
 - **Ganancias y pérdidas patrimoniales** por transmisiones de acciones/ETFs calculadas en **FIFO por ISIN** (art. 37.2 LIRPF), agregando extractos de años anteriores de la misma cuenta para construir la base de coste. Detecta patrones de la **regla anti-elusión** (art. 33.5.f, 2m valores ES / 1a resto) y los flaguea sin diferir automáticamente: pérdida con recompra posterior dentro de la ventana, o con títulos comprados dentro de la ventana anterior que siguen en cartera tras la venta.
@@ -40,8 +40,8 @@ La fuente de referencia con las notas detalladas del caso de uso está en `/User
 - **FX**: `src/lib/fx/bce-rates.json` con histórico del Banco Central Europeo (30 divisas, desde 2020). Refrescar con `npm run fx:update`; lo hace cada lunes `.github/workflows/fx-update.yml`. Si falta el tipo de una operación, el `Money` queda con `fxRate = 0` y `eur = 0`: **ese 0 no es un importe**, comprobar siempre con `isFxMissing()` (`parser/types.ts`). El FIFO marca esas ventas con `hasMissingFx` y las deja fuera de los totales; los gastos de custodia hacen lo mismo y agregan lo pendiente por divisa (TWD en el caso real del autor).
 - **Persistencia**: IndexedDB (`src/lib/storage/`), con multi-sesión por `(taxYear, accountId)`. Los documentos y la lista de sesiones viven en `shallowRef` (no `ref`): IndexedDB no puede clonar los proxies reactivos de Vue (`DataCloneError`), y el fallo solo se ve en consola porque la lista se actualiza de forma optimista. Agregación automática por `accountId` en el store para alimentar FIFO multi-año sin re-subir CSV.
 - **Cifrado**: `src/lib/crypto/envelope.ts` — envelope AES-GCM-256 + PBKDF2-SHA256 (600k iter) para el backup portable. Formato actual **v2**: el AAD autentica versión + `iterations + salt + iv` (manipular cualquiera rompe el descifrado). Al importar se leen también v1 con AAD (1.1.1) y v1 sin AAD (≤ 1.1.0); **cualquier cambio de formato exige subir `ENVELOPE_VERSION`** y conservar la lectura de los anteriores. Passphrase mínima 12 chars solo al exportar (constante `MIN_PASSPHRASE_LENGTH`). Al importar valida la estructura (`InvalidEnvelopeError`) y rechaza `iterations < 100 000` (`WeakEnvelopeError`) o > 10 M. 100 % Web Crypto nativa, sin dependencias.
-- **Exports**: `src/lib/export/` — CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia) + JSON + backup cifrado. `toCsv()` neutraliza la inyección de fórmulas; no construir CSV a mano.
-- **Tests**: Vitest, 213 tests en `src/**/*.test.ts` (lógica pura + store con un doble de IndexedDB que clona). CI en GitHub Actions (`.github/workflows/ci.yml`: typecheck + test + build).
+- **Exports**: `src/lib/export/` — CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia · intereses) + JSON + backup cifrado. `toCsv()` neutraliza la inyección de fórmulas; no construir CSV a mano.
+- **Tests**: Vitest, 230 tests en `src/**/*.test.ts` (lógica pura + store con un doble de IndexedDB que clona). CI en GitHub Actions (`.github/workflows/ci.yml`: typecheck + test + build).
 
 ### Comandos
 
@@ -67,6 +67,7 @@ Archivo IBKR (CSV)  →  parser cliente  →  StatementDocument (normalizado)
                                            ↓
                                      motor de reglas (rules_IRPF_YYYY)
                                         ├─ dividendos + doble imposición
+                                        ├─ intereses (casilla 0027)
                                         ├─ gastos de administración y depósito
                                         └─ FIFO plusvalías/minusvalías
                                            ↓

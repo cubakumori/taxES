@@ -17,6 +17,8 @@ import type {
   IrpfGastoAttribution,
   IrpfGastoRow,
   IrpfGastosDeducibles,
+  IrpfInteresRow,
+  IrpfIntereses,
   IrpfSummary,
 } from '../rules/types'
 import { type CsvColumn, formatNumberCsv, toCsv } from './csv'
@@ -274,4 +276,49 @@ export function buildGastosCsv(gastos: IrpfGastosDeducibles): string {
   ]
 
   return toCsv(rows, columns)
+}
+
+const INTEREST_SOURCE_LABEL: Record<IrpfInteresRow['source'], string> = {
+  'cash-account': 'Saldo de la cuenta',
+  margin: 'Margen',
+  'bond-coupon': 'Cupón de bono',
+  other: 'Otros',
+}
+
+/** Intereses cobrados del ejercicio (casilla 0027), uno por fila. */
+export function buildInteresesCsv(intereses: IrpfIntereses): string {
+  const columns: CsvColumn<IrpfInteresRow>[] = [
+    { key: 'date', label: 'Fecha de abono' },
+    { key: 'description', label: 'Descripción' },
+    {
+      key: 'source',
+      label: 'Origen',
+      format: (v) => INTEREST_SOURCE_LABEL[v as IrpfInteresRow['source']],
+    },
+    { key: 'currency', label: 'Divisa' },
+    { key: 'amount', label: 'Importe', format: (v) => formatNumberCsv(v as number) },
+    {
+      key: 'fxRate',
+      label: 'Tipo de cambio',
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number, 6)),
+    },
+    // Sin tipo de cambio no hay importe en euros: la celda va vacía, nunca 0.
+    {
+      key: 'eur',
+      label: 'Importe EUR',
+      format: (v, row) => (row.hasMissingFx ? '' : formatNumberCsv(v as number)),
+    },
+    {
+      key: 'hasMissingFx',
+      label: `Suma en casilla ${intereses.casilla}`,
+      format: (v) => (v ? 'no (sin tipo de cambio)' : 'sí'),
+    },
+    { key: 'section', label: 'Sección del extracto' },
+    {
+      key: 'rowIndex',
+      label: 'Fila de datos en la sección',
+      format: (v) => String((v as number) + 1),
+    },
+  ]
+  return toCsv(intereses.rows, columns)
 }

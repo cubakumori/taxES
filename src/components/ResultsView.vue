@@ -21,6 +21,7 @@ import {
 import CountryDetailsModal from './CountryDetailsModal.vue'
 import CrossValidationCard from './CrossValidationCard.vue'
 import GastosView from './GastosView.vue'
+import InteresesView from './InteresesView.vue'
 import NormativaStatus from './NormativaStatus.vue'
 import IbkrEquivalenceCard from './IbkrEquivalenceCard.vue'
 import PassphraseDialog from './PassphraseDialog.vue'
@@ -213,6 +214,12 @@ function downloadPlusvaliasCsv(): void {
   downloadTextFile(csv, `irpf-${summary.value.taxYear}-plusvalias-fifo.csv`)
 }
 
+function downloadInteresesCsv(): void {
+  const csv = store.exportInteresesCsv()
+  if (!csv || !summary.value) return
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-intereses.csv`)
+}
+
 function downloadGastosCsv(): void {
   const csv = store.exportGastosCsv()
   if (!csv) return
@@ -346,6 +353,15 @@ onUnmounted(() => {
               <div class="text-xs text-slate-500">Fila por comisión (custodia y ADR)</div>
             </button>
             <button
+              v-if="summary.intereses"
+              class="w-full text-left px-3 py-2 hover:bg-slate-50"
+              role="menuitem"
+              @click="downloadInteresesCsv(); closeExportMenu()"
+            >
+              CSV · intereses
+              <div class="text-xs text-slate-500">Fila por abono (casilla 0027)</div>
+            </button>
+            <button
               class="w-full text-left px-3 py-2 hover:bg-slate-50 border-t border-slate-100"
               role="menuitem"
               @click="downloadJson(); closeExportMenu()"
@@ -425,6 +441,13 @@ onUnmounted(() => {
     <GastosView
       v-if="summary.gastos"
       :gastos="summary.gastos"
+      :tax-year="summary.motorReglasEjercicio"
+    />
+
+    <!-- Intereses (casilla 0027) -->
+    <InteresesView
+      v-if="summary.intereses"
+      :intereses="summary.intereses"
       :tax-year="summary.motorReglasEjercicio"
     />
 

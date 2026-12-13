@@ -15,7 +15,21 @@ Preparación para la Renta del ejercicio 2026: la app ya no aplica siempre las r
 - `src/lib/rules/engines.ts` (nuevo): registro `RULES_ENGINES` con cada motor (`rules_IRPF_YYYY.ts`), su versión y su ficha de normativa. `applyRules()` aplica el del ejercicio del extracto; si taxES aún no lo tiene, aplica el más reciente anterior (o el más antiguo, para ejercicios previos a todos) y antepone el aviso `rules-year-mismatch`, que pasa del motor de 2025 al selector
 - `IrpfSummary.motorReglasEjercicio`: ejercicio de las reglas aplicadas. El estado de la normativa, los enlaces a fuentes del resumen y la guía Renta Web, y la vista imprimible muestran los de ese ejercicio, no los del motor más reciente
 - `getNormativa()`, `getRulesVersion()`, `getFuente()` y `checkRulesFreshness()` toman el ejercicio del registro; desaparece `NORMATIVA_VIGENTE`
-- 7 tests nuevos (selección con dos motores, aviso con los ejercicios disponibles, coherencia del registro): 213 en total
+- 7 tests nuevos (selección con dos motores, aviso con los ejercicios disponibles, coherencia del registro)
+
+### Feature — Intereses de la cuenta (casilla 0027)
+
+- Parser: lee la sección «Interés» del Informe de Actividad (también «Intereses» e «Interest», por si el extracto viene en inglés). Los abonos positivos se emiten como `InterestEvent`; los cargos (saldo deudor, margen, tipos negativos), como `FeeEvent` de tipo `financing`, que no es deducible. Ignora las filas de totales
+- Parser: aviso `interest-withholding` si la sección de retenciones trae retenciones sobre intereses, con el importe por divisa. No se suman: el campo «Retenciones» de la casilla 0027 solo admite las españolas, y no entran en la doble imposición
+- Motor (`src/lib/rules/intereses.ts`, nuevo; `IRPF_2025_v0.5.0`): `IrpfSummary.intereses` con los ingresos íntegros en euros, retenciones 0 y detalle línea a línea trazable hasta la fila del extracto. Imputa cada interés por su fecha de abono: los de diciembre, que IBKR abona en enero, quedan para el ejercicio siguiente, con aviso. Los intereses sin tipo de cambio quedan fuera del total, agrupados por divisa, como en el FIFO y los gastos. Los intereses no tocan la casilla 0029 ni la deducción por doble imposición
+- UI: tarjeta «Intereses» en el resumen, bloque de la casilla 0027 en el Paso 1 de la guía Renta Web (registro de alta aparte del de los dividendos), sección en la vista imprimible, export «CSV · intereses» y artículo «Intereses de la cuenta» en Conceptos
+- Normativa: fuentes `lirpf-art-14`, `lirpf-art-25` y `ayuda-intereses` (ayuda de Renta Web 2025, apartado 7.2.3.1)
+- 17 tests nuevos (parser en español e inglés, cálculo, CSV, store): 230 en total
+
+### Fix
+
+- El resumen se genera también cuando el extracto solo trae intereses o gastos de custodia, sin dividendos ni ventas. Antes la app se quedaba en el estado parcial y esos importes no se veían
+- Conceptos, «Gastos de custodia»: decía que los gastos de custodia se restan de los dividendos «e intereses»; a los intereses de cuentas y depósitos no se les resta ningún gasto
 
 ## [1.2.0] — 2026-12-13
 

@@ -247,6 +247,49 @@ export interface IrpfGastosDeducibles {
   eventsOutsideYear: number
 }
 
+/** Un interés cobrado, con su trazabilidad hasta la fila del extracto. */
+export interface IrpfInteresRow {
+  eventId: string
+  date: IsoDate
+  description: string
+  /** Cuenta, cupón de bono u otro (p. ej. intereses de posiciones cortas). */
+  source: 'cash-account' | 'margin' | 'bond-coupon' | 'other'
+  currency: string
+  amount: number
+  fxRate: number
+  /** 0 sin significado si `hasMissingFx`. */
+  eur: number
+  hasMissingFx: boolean
+  section: string
+  /** 0-indexed, como `Provenance.rowIndex`. */
+  rowIndex: number
+}
+
+/**
+ * Intereses de cuentas, depósitos y activos financieros en general (casilla
+ * 0027 del modelo 100 de 2025). En Renta Web se dan de alta en su propia
+ * ventana, con «Ingresos íntegros» y «Retenciones»; a los intereses de
+ * cuentas y depósitos no se les puede restar ningún gasto.
+ */
+export interface IrpfIntereses {
+  casilla: '0027'
+  label: string
+  casillaNote: string
+  /** Suma en euros de los intereses cobrados del ejercicio con tipo de cambio. */
+  ingresosIntegros: number
+  /**
+   * Retenciones practicadas en España. IBKR no las practica: siempre 0. Las
+   * retenciones en origen sobre intereses no van aquí (aviso del parser).
+   */
+  retenciones: number
+  rows: IrpfInteresRow[]
+  /** Intereses del ejercicio sin tipo de cambio: fuera de `ingresosIntegros`. */
+  rowsExcludedMissingFx: number
+  pendingFx: IrpfPendingFx[]
+  /** Intereses fechados fuera del ejercicio (criterio de la fecha de abono). */
+  eventsOutsideYear: number
+}
+
 /** Resumen IRPF completo — salida del motor de reglas. */
 export interface IrpfSummary {
   taxYear: number
@@ -265,6 +308,11 @@ export interface IrpfSummary {
    * que no incluye la sección «Tarifas»).
    */
   gastos?: IrpfGastosDeducibles
+  /**
+   * Intereses (casilla 0027). `undefined` si el extracto no trae intereses
+   * cobrados (p. ej. solo se cargó el DividendReport).
+   */
+  intereses?: IrpfIntereses
   avisos: IrpfNotice[]
   generadoEl: string
   motorReglasVersion: string

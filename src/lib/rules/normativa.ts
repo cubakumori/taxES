@@ -18,11 +18,14 @@ import type { IsoDate } from '../parser/types'
 
 export type FuenteId =
   | 'orden-modelo-100'
+  | 'lirpf-art-14'
+  | 'lirpf-art-25'
   | 'lirpf-art-26'
   | 'lirpf-art-80'
   | 'lirpf-arts-33-37'
   | 'manual-gastos'
   | 'manual-doble-imposicion'
+  | 'ayuda-intereses'
   | 'ayuda-dividendos'
   | 'ayuda-doble-imposicion'
   | 'convenios'
@@ -59,7 +62,19 @@ export const NORMATIVA_IRPF_2025: NormativaInfo = {
       id: 'orden-modelo-100',
       label: 'Orden HAC/277/2026: modelo 100 del ejercicio 2025 (BOE)',
       url: 'https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7041',
-      usedFor: 'Numeración de las casillas (0029, 0037…)',
+      usedFor: 'Numeración de las casillas (0027, 0029, 0037…)',
+    },
+    {
+      id: 'lirpf-art-14',
+      label: 'Ley 35/2006 del IRPF, art. 14: imputación temporal (BOE)',
+      url: `${LIRPF}#a14`,
+      usedFor: 'Ejercicio al que se imputan los intereses',
+    },
+    {
+      id: 'lirpf-art-25',
+      label: 'Ley 35/2006 del IRPF, art. 25: rendimientos del capital mobiliario (BOE)',
+      url: `${LIRPF}#a25`,
+      usedFor: 'Intereses como rendimiento del capital',
     },
     {
       id: 'lirpf-art-26',
@@ -90,6 +105,12 @@ export const NORMATIVA_IRPF_2025: NormativaInfo = {
       label: 'Manual Práctico de Renta 2025: deducción por doble imposición internacional (AEAT)',
       url: `${AEAT_MANUAL_2025}/c18-cuota-liquida-resultante-autoliquidacion/deducciones-cuota-liquida-total/deduccion-doble-imposicion-internacional/objeto-regimen-general-deduccion.html`,
       usedFor: 'Límites de la deducción',
+    },
+    {
+      id: 'ayuda-intereses',
+      label: 'Ayuda de Renta Web 2025, 7.2.3.1: intereses de cuentas y depósitos (AEAT)',
+      url: `${AEAT_AYUDA_2025}/7-cumplimentacion-irpf/7_2-rendimientos-capital-mobiliario/7_2_3-rendimientos-capital-mobiliario-integrar-imponible/7_2_3_1-intereses-cuentas-depositos_.html`,
+      usedFor: 'Campos de la ventana de alta de intereses (casilla 0027)',
     },
     {
       id: 'ayuda-dividendos',

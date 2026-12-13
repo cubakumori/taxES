@@ -3,6 +3,8 @@
  *
  * Convierte un `StatementDocument` normalizado en un `IrpfSummary` listo para
  * volcar en Renta Web:
+ * - **Casilla 0027** (intereses de cuentas, depósitos y activos financieros):
+ *   intereses cobrados del ejercicio. Ver `intereses.ts`.
  * - **Casilla 0029** (rendimientos del capital mobiliario, base del ahorro):
  *   suma de dividendos brutos tributables + retenciones practicadas en España.
  * - **Casilla 0037** (gastos de administración y depósito, art. 26.1.a LIRPF):
@@ -25,6 +27,7 @@ import type {
 } from '../parser/types'
 import { computeFifoGains } from './fifo'
 import { computeGastosAdministracionDeposito } from './gastos'
+import { computeIntereses } from './intereses'
 import type {
   IrpfCasillaDividendos,
   IrpfCountrySummary,
@@ -34,7 +37,7 @@ import type {
 } from './types'
 import { getTreatyInfo } from './treaty-rates'
 
-export const RULES_VERSION = 'IRPF_2025_v0.4.0'
+export const RULES_VERSION = 'IRPF_2025_v0.5.0'
 
 /** Ejercicio para el que están escritas estas reglas (casillas, convenios). */
 export const RULES_TAX_YEAR = 2025
@@ -186,6 +189,9 @@ export function applyRulesIrpf2025(
   porPais.sort((a, b) => a.country.localeCompare(b.country))
 
   // --- Gastos de administración y depósito (casilla 0037) ---
+  const interesesResult = computeIntereses(doc, taxYear)
+  avisos.push(...interesesResult.notices)
+
   const gastosResult = computeGastosAdministracionDeposito(doc, taxYear)
   const gastos = gastosResult.gastos
   avisos.push(...gastosResult.notices)
@@ -259,6 +265,7 @@ export function applyRulesIrpf2025(
     dobleImposicionInternacional,
     plusvalias,
     gastos,
+    intereses: interesesResult.intereses,
     avisos,
     generadoEl: new Date().toISOString(),
     motorReglasVersion: RULES_VERSION,

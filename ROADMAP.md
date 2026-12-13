@@ -31,7 +31,6 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 
 ## Motor fiscal
 
-- [ ] Gastos de custodia sin dividendos ni ventas: hoy el store no genera resumen si no hay dividendos ni ventas, aunque esos gastos darían un rendimiento neto negativo en la casilla 0037
 - [ ] **Regla anti-elusión**: aplicar el diferimiento de la pérdida (hoy solo se avisa) y afinar la ventana por mercado de cotización: los 2 meses valen para cualquier mercado regulado de la UE, y hoy se aplican solo a ISIN españoles (el resto usa 1 año, que peca de conservador)
 
 ## UX / polish

@@ -34,6 +34,7 @@ import {
 import {
   buildDividendsDetailCsv,
   buildGastosCsv,
+  buildInteresesCsv,
   buildPlusvaliasCsv,
   buildSummaryByCountryCsv,
 } from '@lib/export/session-csv'
@@ -235,15 +236,19 @@ export const useSessionStore = defineStore('session', () => {
     attempt<IrpfSummary | null>('calcular el resumen IRPF', () => {
       const d = mergedDoc.value
       if (!d) return null
-      // Solo producir un resumen IRPF si hay contenido tributable. Las compras
-      // sueltas sin ventas ni dividendos no generan casilla alguna — caeríamos
-      // en un resumen todo-ceros que confunde al usuario. En ese caso devolvemos
-      // null y Home.vue muestra el estado parcial (upload + slots con check).
-      const hasDividends = d.events.some((e) => e.kind === 'dividend')
-      const hasSells = d.events.some(
-        (e) => e.kind === 'trade' && e.side === 'sell',
+      // Solo producir un resumen IRPF si hay algo que declarar: dividendos,
+      // intereses, ventas o gastos de custodia. Las compras sueltas no generan
+      // casilla alguna — caeríamos en un resumen todo-ceros que confunde al
+      // usuario. En ese caso devolvemos null y Home.vue muestra el estado
+      // parcial (upload + slots con check).
+      const hasDeclarable = d.events.some(
+        (e) =>
+          e.kind === 'dividend' ||
+          e.kind === 'interest' ||
+          (e.kind === 'trade' && e.side === 'sell') ||
+          (e.kind === 'fee' && (e.feeType === 'custody' || e.feeType === 'adr-fee')),
       )
-      if (!hasDividends && !hasSells) return null
+      if (!hasDeclarable) return null
       return applyRules(d, {
         priorDocs: otherYearDocs.value.prior,
         laterDocs: otherYearDocs.value.later,
@@ -482,6 +487,12 @@ export const useSessionStore = defineStore('session', () => {
     return buildGastosCsv(g)
   }
 
+  function exportInteresesCsv(): string | null {
+    const i = summary.value?.intereses
+    if (!i) return null
+    return buildInteresesCsv(i)
+  }
+
   function exportSessionJson(): string {
     const payload: SessionExportPayload = {
       app: 'taxES',
@@ -605,6 +616,7 @@ export const useSessionStore = defineStore('session', () => {
     exportDividendsCsv,
     exportPlusvaliasCsv,
     exportGastosCsv,
+    exportInteresesCsv,
     detectImportKind,
     readSessionImport,
     decryptSessionImport,

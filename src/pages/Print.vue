@@ -17,6 +17,7 @@ const summary = computed(() => store.summary)
 const dti = computed(() => summary.value?.dobleImposicionInternacional)
 const plusvalias = computed(() => summary.value?.plusvalias)
 const gastos = computed(() => summary.value?.gastos)
+const intereses = computed(() => summary.value?.intereses)
 
 const ATTRIBUTION: Record<IrpfGastoAttribution, string> = {
   foreign: 'Extranjero',
@@ -259,6 +260,47 @@ function doPrint(): void {
         <p class="meta small" style="margin-top: 0.25rem;">
           Agregado por tipo, divisa y valor. El detalle línea a línea está en el resumen de
           pantalla y en el export «CSV · gastos de custodia».
+        </p>
+      </section>
+
+      <!-- Intereses (casilla 0027) -->
+      <section v-if="intereses" class="avoid-break">
+        <h2>Intereses (base del ahorro)</h2>
+        <div class="casilla-label">
+          <span class="casilla-tag">Casilla {{ intereses.casilla }}</span>
+          <span>{{ intereses.label }}</span>
+        </div>
+        <p class="meta small" style="margin-bottom: 0.5rem;">{{ intereses.casillaNote }}</p>
+        <table class="kv">
+          <tbody>
+            <tr>
+              <th>Ingresos íntegros</th>
+              <td class="num">{{ formatEur(intereses.ingresosIntegros) }}</td>
+            </tr>
+            <tr>
+              <th>Retenciones (España)</th>
+              <td class="num">{{ formatEur(intereses.retenciones) }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p
+          v-if="intereses.rowsExcludedMissingFx > 0"
+          class="small"
+          style="margin-top: 0.5rem; font-weight: 600;"
+        >
+          [AVISO] Total incompleto: {{ intereses.rowsExcludedMissingFx }} abono(s) sin tipo de
+          cambio BCE no están incluidos
+          (<template v-for="(p, i) in intereses.pendingFx" :key="p.currency"
+            >{{ i > 0 ? ' · ' : '' }}{{ formatAmount(p.amount, p.currency) }}</template
+          >). Hay que convertirlos a mano.
+        </p>
+        <p v-if="intereses.eventsOutsideYear > 0" class="small" style="margin-top: 0.25rem;">
+          {{ intereses.eventsOutsideYear }} interés(es) abonado(s) fuera del ejercicio no se han
+          sumado (los de diciembre los abona IBKR en enero).
+        </p>
+        <p class="meta small" style="margin-top: 0.25rem;">
+          {{ intereses.rows.length }} abono(s) del ejercicio. El detalle línea a línea está en el
+          resumen de pantalla y en el export «CSV · intereses».
         </p>
       </section>
 

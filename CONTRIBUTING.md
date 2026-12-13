@@ -28,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (213 tests actualmente)
+npm test            # Suite Vitest (230 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run parse:sample      # Parsea un DividendReport.csv de samples/
@@ -62,11 +62,11 @@ Capas:
 | Capa | Carpeta | Qué contiene |
 |---|---|---|
 | Parser | `src/lib/parser/` | Tokenizer CSV + parsers específicos por broker + merger + `schema.ts` (validación zod de los documentos importados) |
-| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `engines.ts` (registro de motores y elección por ejercicio), `normativa.ts` (fuentes oficiales por ejercicio), convenios, country names |
+| Motor de reglas | `src/lib/rules/` | `rules_IRPF_YYYY.ts` (una por ejercicio fiscal), `fifo.ts` (plusvalías FIFO), `gastos.ts` (gastos de administración y depósito), `intereses.ts` (casilla 0027), `engines.ts` (registro de motores y elección por ejercicio), `normativa.ts` (fuentes oficiales por ejercicio), convenios, country names |
 | FX | `src/lib/fx/` | Tipos de cambio del BCE (JSON cargado bajo demanda + lookup con fallback a día hábil anterior). Sin tipo, el importe queda marcado (`isFxMissing`) y no se calcula |
 | Storage | `src/lib/storage/` | Wrapper de IndexedDB + CRUD de sesiones |
 | Crypto | `src/lib/crypto/` | Envelope AES-GCM + PBKDF2 para el backup portable (Web Crypto, sin deps) |
-| Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías · gastos de custodia) |
+| Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías · gastos de custodia · intereses) |
 | UI | `src/components/`, `src/pages/` | Vue 3 Composition API + Pinia + Tailwind 4 |
 | Composables | `src/composables/` | Hooks reactivos reutilizables (p. ej. `useAnnualChecklist` persiste el checklist anual por `(taxYear, accountId)` vía IDB) |
 

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACTIVITY_STATEMENT_WITH_FEES_2025,
+  ACTIVITY_STATEMENT_WITH_INTEREST_2025,
   DIVIDEND_REPORT_BASIC_2025,
 } from '../__fixtures__'
 import { parseIbkrActivityStatement } from '../parser/ibkr/activity-statement'
 import { parseIbkrDividendReport } from '../parser/ibkr/dividend-report'
 import { computeGastosAdministracionDeposito } from '../rules/gastos'
+import { computeIntereses } from '../rules/intereses'
 import { applyRulesIrpf2025 } from '../rules/rules_IRPF_2025'
 import { formatNumberCsv, toCsv } from './csv'
 import {
   buildDividendsDetailCsv,
   buildGastosCsv,
+  buildInteresesCsv,
   buildSummaryByCountryCsv,
 } from './session-csv'
 
@@ -187,5 +190,29 @@ describe('buildGastosCsv', () => {
     const g = gastos()
     g.custodia.rows[0] = { ...g.custodia.rows[0], description: '=HYPERLINK("http://x")' }
     expect(buildGastosCsv(g)).toContain(`"'=HYPERLINK(""http://x"")"`)
+  })
+})
+
+describe('buildInteresesCsv', () => {
+  const intereses = () =>
+    computeIntereses(parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_INTEREST_2025), 2025)
+      .intereses!
+  const lines = (csv: string) => csv.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean)
+
+  it('incluye una fila por interés cobrado del ejercicio', () => {
+    const csv = lines(buildInteresesCsv(intereses()))
+    // Cabecera + EUR + USD + CNH (el cargo y el abono de 2026 no salen).
+    expect(csv).toHaveLength(4)
+    expect(csv[0]).toContain('Suma en casilla 0027')
+    expect(csv.some((l) => l.includes('Debit'))).toBe(false)
+  })
+
+  it('deja vacío el importe en euros del interés sin tipo de cambio', () => {
+    const cnh = lines(buildInteresesCsv(intereses())).find((l) => l.includes(';CNH;'))!
+    const cells = cnh.split(';')
+    expect(cells[5]).toBe('')
+    expect(cells[6]).toBe('')
+    expect(cells[7]).toBe('no (sin tipo de cambio)')
+    expect(cells[9]).toBe('3')
   })
 })
