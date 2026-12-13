@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_STATEMENT_BASIC_2025 } from '../../__fixtures__'
+import {
+  ACTIVITY_STATEMENT_BASIC_2025,
+  ACTIVITY_STATEMENT_WITH_INTEREST_EN_2025,
+} from '../../__fixtures__'
 import { BCE_FIRST_DATE, BCE_LAST_DATE } from '../../fx/bce'
 import {
   type CashTransactionEvent,
@@ -7,7 +10,7 @@ import {
   isFxMissing,
   type TradeEvent,
 } from '../types'
-import { parseIbkrActivityStatement } from './activity-statement'
+import { parseIbkrActivityStatement, UnsupportedStatementLanguageError } from './activity-statement'
 
 describe('parseIbkrActivityStatement', () => {
   it('extrae la info de cuenta y período', () => {
@@ -142,5 +145,38 @@ describe('parseIbkrActivityStatement — divisa sin tipo de cambio', () => {
     expect(isFxMissing({ amount: 10, currency: 'EUR', eur: 10, fxRate: 1, fxDate: '2025-01-02' })).toBe(false)
     expect(isFxMissing({ amount: 0, currency: 'USD', eur: 0, fxRate: 0, fxDate: '2025-01-02' })).toBe(false)
     expect(isFxMissing({ amount: 10, currency: 'USD', eur: 0, fxRate: 0, fxDate: '2025-01-02' })).toBe(true)
+  })
+})
+
+describe('parseIbkrActivityStatement — idioma del informe', () => {
+  // Informe en inglés sintético: solo los nombres de sección importan.
+  const ENGLISH = `Statement,Header,Field Name,Field Value
+Statement,Data,BrokerName,Interactive Brokers Ireland Limited
+Statement,Data,Period,"January 1, 2025 - December 31, 2025"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Account,U00001234
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Proceeds,Comm/Fee
+Trades,Data,Order,Stocks,USD,MO,"2025-03-10, 10:00:00",-10,60,600,-1
+Fees,Header,Subtitle,Currency,Date,Description,Amount
+Fees,Data,Other Fees,EUR,2025-03-05,Custodian Safekeeping Fee,-1
+`
+
+  it('rechaza el informe en inglés y dice cómo descargarlo', () => {
+    expect(() => parseIbkrActivityStatement(ENGLISH)).toThrow(UnsupportedStatementLanguageError)
+    expect(() => parseIbkrActivityStatement(ENGLISH)).toThrow(/Español/)
+    try {
+      parseIbkrActivityStatement(ENGLISH)
+    } catch (err) {
+      expect((err as UnsupportedStatementLanguageError).englishSections).toEqual([
+        'Account Information',
+        'Trades',
+        'Fees',
+      ])
+    }
+  })
+
+  it('acepta el informe en español aunque alguna sección venga en inglés (intereses)', () => {
+    const doc = parseIbkrActivityStatement(ACTIVITY_STATEMENT_WITH_INTEREST_EN_2025)
+    expect(doc.events.some((e) => e.kind === 'interest')).toBe(true)
   })
 })

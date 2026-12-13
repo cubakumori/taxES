@@ -135,6 +135,19 @@ describe('session store — persistencia', () => {
     expect(store.summary?.plusvalias?.rows.length).toBeGreaterThan(0)
   })
 
+  it('un Informe de Actividad en inglés se rechaza con un mensaje que dice cómo descargarlo', async () => {
+    const store = freshStore()
+    const english = `Statement,Header,Field Name,Field Value
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Account,U00001234
+Trades,Header,DataDiscriminator,Currency,Symbol
+`
+    await store.loadFile(csvFile(english))
+    expect(store.status).toBe('error')
+    expect(store.errorMessage).toMatch(/inglés/)
+    expect(store.activityDoc).toBeNull()
+  })
+
   it('genera resumen con solo intereses o solo gastos de custodia, y no con compras sueltas', async () => {
     const store = freshStore()
     await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_BUYS_2024))

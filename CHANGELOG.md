@@ -20,6 +20,17 @@ Lo que produce una cuenta con varios titulares se reparte entre ellos según su 
 - Conceptos: artículo «Cuentas con varios titulares». Normativa: fuentes `lirpf-art-11` y `manual-individualizacion`
 - 17 tests nuevos (reparto, motor con dividendos, FIFO multi-año, custodia e intereses, store: guardado, recarga, export e import): 274 en total
 
+### Fix — Informe de Actividad en inglés
+
+- El lector del Informe de Actividad solo reconoce las secciones por su nombre en español. Con el informe en inglés se perdían en silencio la cuenta, las compras y ventas y las comisiones. Ahora se rechaza al cargarlo, con un mensaje que explica cómo descargarlo en español (`UnsupportedStatementLanguageError`)
+- 3 tests nuevos: 277 en total
+
+### Docs — Qué documentos de IBKR hacen falta
+
+- Zona de carga y «Preparación fiscal (IBKR)»: el Informe de Actividad se descarga en español; los de años anteriores hacen falta si vendiste valores comprados entonces (nueva fila «Si vendiste»), y el del año siguiente sirve para la regla anti-elusión. El Dividend Report es la única fuente de los dividendos
+- El FX Income Worksheet se describía como «tipo de cambio que IBKR aplicó evento a evento»: en realidad calcula las ganancias y pérdidas por cambio de divisa. Corregido, con lo que aporta (diferencias de cambio y conversiones USD→TWD de la custodia)
+- El 1042-S y el NR4 se presentan como prueba del impuesto pagado fuera, que es lo que se deduce por doble imposición
+
 ### Decisiones — Sin conexión directa con IBKR
 
 - Leer los datos de IBKR por su Flex Web Service (como hace Constance) no encaja en la web pública: el servicio no envía cabeceras CORS, así que una página no puede leer su respuesta. Haría falta un servidor intermedio por el que pasarían el token y el extracto completo, y eso rompe la promesa de que los datos no salen del navegador. Queda en ROADMAP («Futuro»), atado a una versión que corra en el ordenador del usuario

@@ -36,7 +36,7 @@ interface DocRow {
   shortDesc: string
   where: string
   useFor: string
-  mandatory: 'always' | 'if-usa' | 'if-ca' | 'optional' | 'recommended'
+  mandatory: 'always' | 'if-sold' | 'if-usa' | 'if-ca' | 'optional' | 'recommended'
 }
 
 const docRows: DocRow[] = [
@@ -45,23 +45,31 @@ const docRows: DocRow[] = [
     shortDesc: 'Informe fiscal de dividendos y retenciones',
     where: 'Reports → Tax → Dividend Report',
     useFor:
-      'Fuente canónica de dividendos y retenciones. Base de la app para la Casilla 0029 y la doble imposición.',
+      'Única fuente de los dividendos y sus retenciones en la app: casilla 0029 y doble imposición. El Informe de Actividad solo sirve para cotejar sus totales.',
     mandatory: 'always',
   },
   {
     name: 'Informe de Actividad.csv',
-    shortDesc: 'Actividad anual completa (trades, fees, cash, ISINs)',
-    where: 'Reports → Activity → anual, formato CSV',
+    shortDesc: 'Actividad anual completa (trades, fees, intereses, cash, ISINs)',
+    where: 'Reports → Activity → anual, formato CSV, idioma español',
     useFor:
-      'Imprescindible para FIFO de plusvalías. Enriquece ISINs y nombres; valida cruzadamente los totales del Dividend Report.',
+      'Imprescindible para las plusvalías FIFO, los gastos de custodia (casilla 0037) y los intereses (0027). Coteja los totales del Dividend Report. Debe estar en español: la app no lee todavía el informe en inglés.',
     mandatory: 'always',
   },
   {
+    name: 'Informes de Actividad de años anteriores',
+    shortDesc: 'Compras de los valores que vendiste en el ejercicio',
+    where: 'Reports → Activity → anual de cada año, CSV, idioma español',
+    useFor:
+      'Si vendiste valores comprados en años anteriores, aportan su coste FIFO. Cárgalos cada uno en su sesión: la app los junta por cuenta. El del año siguiente, si ya lo tienes, sirve para detectar recompras (regla anti-elusión).',
+    mandatory: 'if-sold',
+  },
+  {
     name: 'FX Income Worksheet (CSV/PDF)',
-    shortDesc: 'Tipo de cambio que IBKR aplicó evento a evento',
+    shortDesc: 'Ganancias y pérdidas por cambio de divisa, según IBKR',
     where: 'Reports → Tax → FX Income Worksheet',
     useFor:
-      'Referencia alternativa al tipo del BCE. Útil cuando hay divisas no publicadas por el BCE (p. ej. TWD) o para auditar los EUR calculados por la app.',
+      'Referencia de las diferencias de cambio (en España, ganancia o pérdida patrimonial), calculadas con los tipos y criterios de EE. UU. Muestra también las conversiones automáticas de divisa, como las de USD a TWD para pagar la custodia. La app no lo lee todavía.',
     mandatory: 'optional',
   },
   {
@@ -69,7 +77,7 @@ const docRows: DocRow[] = [
     shortDesc: 'Certificado oficial de retenciones en USA',
     where: 'Reports → Tax → 1042-S',
     useFor:
-      'Prueba ante la AEAT de las retenciones practicadas en origen por entidades estadounidenses. Se emite en febrero-marzo del año siguiente al ejercicio.',
+      'Prueba ante la AEAT del impuesto retenido en EE. UU., que es el que te deduces por doble imposición. Cuadra (redondeado a dólares) con las retenciones del Dividend Report. Se emite en febrero-marzo del año siguiente al ejercicio.',
     mandatory: 'if-usa',
   },
   {
@@ -94,6 +102,8 @@ function mandatoryLabel(m: DocRow['mandatory']): { text: string; cls: string } {
   switch (m) {
     case 'always':
       return { text: 'Obligatorio', cls: 'bg-red-100 text-red-800' }
+    case 'if-sold':
+      return { text: 'Si vendiste', cls: 'bg-blue-100 text-blue-800' }
     case 'if-usa':
       return { text: 'Si hay USA', cls: 'bg-blue-100 text-blue-800' }
     case 'if-ca':
@@ -252,11 +262,12 @@ const refundRows: RefundRow[] = [
       <div class="mt-5 bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm text-slate-700">
         <div class="font-medium text-slate-900 mb-1">¿Cuáles subir a esta app?</div>
         <p>
-          Solo los <strong>dos primeros</strong>:
+          Solo los <strong>tres primeros</strong>: el
           <code class="font-mono text-xs bg-white border border-slate-200 px-1 rounded">DividendReport.csv</code>
-          y
-          <code class="font-mono text-xs bg-white border border-slate-200 px-1 rounded">Informe de Actividad.csv</code>.
-          El resto (1042-S, NR4, vouchers, FX Worksheet) son
+          y el
+          <code class="font-mono text-xs bg-white border border-slate-200 px-1 rounded">Informe de Actividad.csv</code>
+          del ejercicio (en español), y los Informes de Actividad de años anteriores si vendiste
+          valores comprados entonces. El resto (1042-S, NR4, vouchers, FX Worksheet) son
           <strong>pruebas que tú conservas</strong> por si la AEAT alguna vez pide justificante;
           no se cargan en la app.
         </p>

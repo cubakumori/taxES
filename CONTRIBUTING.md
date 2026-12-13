@@ -28,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (274 tests actualmente)
+npm test            # Suite Vitest (277 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run parse:sample      # Parsea un DividendReport.csv de samples/

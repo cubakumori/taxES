@@ -607,9 +607,42 @@ function parseCashTransactions(
 // Parser principal
 // ---------------------------------------------------------------------------
 
+/**
+ * Secciones que el parser solo reconoce por su nombre en español, con su
+ * nombre en el informe en inglés. Si llega el informe en inglés, perderíamos
+ * en silencio la cuenta, las compras y ventas o las comisiones: mejor
+ * rechazarlo con un mensaje que diga cómo descargarlo.
+ */
+const SPANISH_ONLY_SECTIONS: readonly (readonly [es: string, en: string])[] = [
+  ['Información sobre la cuenta', 'Account Information'],
+  ['Operaciones', 'Trades'],
+  ['Tarifas', 'Fees'],
+  ['Información de instrumento financiero', 'Financial Instrument Information'],
+  ['Dividendos', 'Dividends'],
+  ['Depósitos y retiradas', 'Deposits & Withdrawals'],
+]
+
+/** El Informe de Actividad está en un idioma que el parser no lee. */
+export class UnsupportedStatementLanguageError extends Error {
+  constructor(public readonly englishSections: readonly string[]) {
+    super(
+      `Este Informe de Actividad está en inglés (secciones ${englishSections.map((s) => `«${s}»`).join(', ')}). taxES solo lee por ahora el informe en español: con el inglés se perderían la cuenta, las compras y ventas o las comisiones. Descárgalo de nuevo en IBKR eligiendo «Español» como idioma.`,
+    )
+    this.name = 'UnsupportedStatementLanguageError'
+  }
+}
+
+function assertSpanishSections(sections: Map<string, CsvSection>): void {
+  const english = SPANISH_ONLY_SECTIONS.filter(([es, en]) => !sections.has(es) && sections.has(en)).map(
+    ([, en]) => en,
+  )
+  if (english.length > 0) throw new UnsupportedStatementLanguageError(english)
+}
+
 export function parseIbkrActivityStatement(csvText: string): StatementDocument {
   const rows = parseCsv(csvText)
   const sections = groupBySection(rows)
+  assertSpanishSections(sections)
   const warnings: ParserWarning[] = []
 
   const { accountInfo, period } = parseAccountInfo(sections)

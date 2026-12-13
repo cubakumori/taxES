@@ -15,6 +15,7 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 - [ ] Parser de **WithholdingRefundEvent** + netting en el motor de reglas. Tipo ya existe; falta el parsing y la integración
 - [ ] Parser explícito de **operaciones Fórex** del Informe de Actividad → `FxConversionEvent` (hoy se cuentan y se emite warning)
 - [ ] Parser **HTML** del extracto como fallback si el usuario solo dispone del HTML
+- [ ] Leer el **Informe de Actividad en inglés** (`Trades`, `Fees`, `Account Information`…). Hoy se rechaza con un mensaje que pide descargarlo en español
 - [ ] Detectar en el Informe de Actividad si la cuenta es **conjunta** y proponer «Varios titulares» en el resumen (sin guardar nombres). Comprobarlo con un extracto real
 - [ ] Atribución de comisiones a su valor: `parseFees` busca el símbolo como subcadena de la descripción, y un símbolo corto puede casar con otro texto. Afinar (símbolo como palabra completa, conid o ISIN si la línea lo trae). Afecta a qué gastos de custodia minoran la renta extranjera
 

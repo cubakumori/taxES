@@ -118,7 +118,9 @@ const canShowSummary = computed(() => store.summary !== null)
       <p class="text-xs text-slate-600 mt-1">
         Sube los CSV de IBKR del mismo ejercicio y cuenta. Pulsa
         <em>Cargar</em> o arrastra el archivo aquí. El tipo se detecta
-        automáticamente.
+        automáticamente. Si vendiste valores comprados en años anteriores, carga
+        también el Informe de Actividad de cada uno de esos años, en su propia sesión:
+        la app los usa para el coste de lo vendido.
       </p>
 
       <div class="mt-4 space-y-2">
@@ -147,8 +149,8 @@ const canShowSummary = computed(() => store.summary !== null)
               >
             </div>
             <p class="text-xs text-slate-600 mt-0.5">
-              Dividendos y retenciones al detalle fiscal (ROC incluido). Fuente canónica
-              para la Casilla 0029 y la doble imposición.
+              Dividendos y retenciones al detalle fiscal (ROC incluido). Es la única fuente
+              de los dividendos: casilla 0029 y doble imposición.
             </p>
             <p class="text-[11px] text-slate-500 mt-1">
               IBKR Client Portal → Performance &amp; Reports → Reports → Tax → Dividend
@@ -205,7 +207,8 @@ const canShowSummary = computed(() => store.summary !== null)
             </p>
             <p class="text-[11px] text-slate-500 mt-1">
               IBKR Client Portal → Performance &amp; Reports → Reports → Activity →
-              ejercicio anual, formato CSV.
+              ejercicio anual, formato CSV, <strong>idioma español</strong> (el informe en
+              inglés aún no se lee).
             </p>
             <p
               v-if="activityFileName"
@@ -240,8 +243,9 @@ const canShowSummary = computed(() => store.summary !== null)
               >
             </div>
             <p class="text-xs text-slate-600 mt-0.5">
-              Tipo de cambio que IBKR aplicó evento a evento. Opcional; servirá para
-              cubrir divisas fuera del BCE y auditar los EUR calculados por la app.
+              Ganancias y pérdidas por cambio de divisa calculadas por IBKR. Opcional;
+              servirá como referencia de las diferencias de cambio y para proponer el tipo
+              de divisas que el BCE no publica (TWD).
             </p>
           </div>
           <button
@@ -274,7 +278,7 @@ const canShowSummary = computed(() => store.summary !== null)
       <p class="mt-4 text-xs text-slate-500">
         El archivo se procesa localmente en tu navegador. No se sube a ningún servidor.
         Otros documentos IBKR (1042-S, NR4, vouchers…) no se suben aquí: se conservan
-        como prueba. Detalle en
+        como prueba del impuesto pagado fuera. Detalle en
         <RouterLink to="/preparacion-ibkr" class="text-blue-600 hover:underline"
           >Preparación fiscal (IBKR)</RouterLink
         >.
