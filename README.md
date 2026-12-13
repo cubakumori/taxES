@@ -27,6 +27,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - Valida cruzadamente los totales entre ambos informes cuando subes los dos.
 - Convierte divisas no-EUR a EUR usando tipos del **BCE** (histórico incluido en la app, 30 divisas desde 2020, refrescado cada semana). Si falta el tipo de un importe (divisas como TWD o CNH, o fechas aún no cubiertas), se marca como «sin tipo de cambio» y queda fuera de los totales en vez de calcularse mal. Puedes **introducir ese tipo a mano**, fecha a fecha o el mismo para todas las fechas de una divisa; los importes convertidos así quedan marcados en pantalla, en los CSV y en la versión imprimible.
 - Aplica las reglas fiscales del ejercicio de cada extracto y avisa si todavía no tiene las de ese año.
+- **Cuentas con varios titulares**: con declaración conjunta, importes de la cuenta completa; si cada uno presenta la suya, todo el resumen (casillas, plusvalías, guía, PDF y CSV) sale con tu parte.
 - Persiste múltiples sesiones (años, cuentas) en IndexedDB del navegador.
 - Explica cada cifra y enlaza su fuente oficial (Ley del IRPF, Orden del modelo 100, Manual de Renta, ayuda de Renta Web). Indica qué normativa aplica y cuándo se comprobó, y avisa cuando las reglas se quedan atrasadas respecto al ejercicio que toca declarar.
 - **Exports**: JSON (sesión reimportable), CSV (resumen por país · dividendos detalle · plusvalías FIFO · gastos de custodia · intereses) y **backup cifrado portable** (AES-GCM-256 con passphrase, PBKDF2-SHA256 600k iter) para guardar en Drive / USB.
@@ -49,7 +50,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Frontend**: Vite 7 + Vue 3 + TypeScript + Tailwind CSS 4 + Pinia + vue-router + lucide-vue-next.
 - **Backend mínimo**: Express (Node) en el mismo proceso que Vite vía `server.ts` (corre con `tsx`). En producción aplica `helmet` con CSP estricta (`default-src 'self'`, sin `unsafe-eval`). Sin lock-in a ningún PaaS; deployable en un VPS genérico con `node server.ts`, en un hosting estático (Cloudflare Pages, Netlify, etc.) servido directamente desde `dist/`, o como zip portable.
 - **Despliegue estático**: `public/_headers` y `public/_redirects` replican la CSP de `helmet` y el SPA fallback de `vue-router` para hostings tipo Cloudflare Pages, donde no hay Express. La política de seguridad es la misma en ambos canales.
-- **Tests**: Vitest (257 tests: lógica pura y store).
+- **Tests**: Vitest (274 tests: lógica pura y store).
 - **Cifrado**: Web Crypto API nativa (sin dependencias externas) para el backup portable.
 - **FX**: Tipos de cambio del BCE incluidos como JSON y cargados bajo demanda (no pesan en el arranque). `npm run fx:update` descarga la última versión; un workflow de GitHub Actions lo hace cada lunes. Para divisas o fechas sin tipo del BCE, el usuario puede introducir el tipo a mano; los importes convertidos así quedan marcados.
 

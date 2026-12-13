@@ -8,6 +8,22 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Feature — Cuentas con varios titulares
+
+Lo que produce una cuenta con varios titulares se reparte entre ellos según su participación (art. 11 LIRPF). Si cada uno presenta su propia declaración, cada uno declara su porcentaje de los ingresos, las retenciones y los gastos (Manual Práctico de Renta, individualización de los rendimientos del capital mobiliario).
+
+- UI: apartado «Titulares de la cuenta» al principio del resumen, con tres opciones: un solo titular, varios con declaración conjunta, o varios y cada uno la suya. En el último caso se indica la parte del titular (por defecto el 50 %; admite decimales, p. ej. 33,33)
+- Por separado, todo sale ya con la parte del titular: resumen, doble imposición, plusvalías FIFO (también con el coste de años anteriores), gastos de custodia, intereses, guía de Renta Web, versión imprimible y CSV, cuyo nombre lleva la parte (`-parte-50`). La guía y la versión imprimible lo dicen al principio. Con declaración conjunta, los importes son los de la cuenta completa
+- `src/lib/rules/titularidad.ts` (nuevo, puro): `applyOwnershipShare()` reparte los importes de una copia de los extractos antes del motor, como los tipos de cambio manuales. Las cantidades de títulos no cambian, así que el FIFO y las devoluciones de capital cuadran. Los extractos guardados no cambian
+- `applyRules` acepta la opción `titularidad`, válida para el motor de cualquier ejercicio. El resumen lleva el campo `titularidad` y el aviso informativo `titularidad`
+- Se guarda con cada sesión (ejercicio y cuenta) y viaja en el export JSON y el backup cifrado (campo opcional `titularidad`; el formato sigue en `v: 1`). Las sesiones y exports anteriores se leen como de un solo titular
+- Conceptos: artículo «Cuentas con varios titulares». Normativa: fuentes `lirpf-art-11` y `manual-individualizacion`
+- 17 tests nuevos (reparto, motor con dividendos, FIFO multi-año, custodia e intereses, store: guardado, recarga, export e import): 274 en total
+
+### Decisiones — Sin conexión directa con IBKR
+
+- Leer los datos de IBKR por su Flex Web Service (como hace Constance) no encaja en la web pública: el servicio no envía cabeceras CORS, así que una página no puede leer su respuesta. Haría falta un servidor intermedio por el que pasarían el token y el extracto completo, y eso rompe la promesa de que los datos no salen del navegador. Queda en ROADMAP («Futuro»), atado a una versión que corra en el ordenador del usuario
+
 ## [1.3.0] — 2026-12-13
 
 Preparación para la Renta del ejercicio 2026: la app aplica las reglas del ejercicio de cada extracto, calcula los intereses de la cuenta (casilla 0027) y permite introducir a mano los tipos de cambio que el BCE no publica, para que ningún importe se quede fuera de los totales sin remedio.

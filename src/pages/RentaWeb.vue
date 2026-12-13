@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { ExternalLink, Upload } from 'lucide-vue-next'
 import { useSessionStore } from '@stores/session'
 import { formatEur, formatPct } from '@utils/format'
-import { getCountryName } from '@lib/rules'
+import { formatPorcentaje, getCountryName } from '@lib/rules'
 import NormativaStatus from '@components/NormativaStatus.vue'
 import FuenteLinks from '@components/FuenteLinks.vue'
 
@@ -63,6 +63,30 @@ const countriesWithExcess = computed(() => {
     </div>
 
     <template v-else>
+      <!-- Titulares: de quién son los importes de la guía -->
+      <section
+        v-if="summary.titularidad?.modo === 'separada'"
+        class="bg-blue-50 border border-blue-200 rounded-xl p-5 text-sm text-blue-950 space-y-1"
+      >
+        <p>
+          <strong>Importes de tu parte: el
+            {{ formatPorcentaje(summary.titularidad.porcentaje) }} de la cuenta.</strong>
+          Cada titular mete su parte en su propia declaración, también las retenciones y los
+          gastos.
+        </p>
+        <p class="text-blue-900">
+          El otro titular debe usar su propio porcentaje: para ver sus cifras, cámbialo en
+          «Titulares de la cuenta», al principio del resumen.
+        </p>
+      </section>
+      <section
+        v-else-if="summary.titularidad?.modo === 'conjunta'"
+        class="bg-slate-50 border border-slate-200 rounded-xl p-5 text-sm text-slate-700"
+      >
+        Cuenta con varios titulares y declaración conjunta: todos los importes de la cuenta
+        van en la misma declaración.
+      </section>
+
       <!-- Enlaces oficiales -->
       <section class="bg-white rounded-xl border border-slate-200 p-6">
         <h2 class="text-lg font-semibold">Enlaces oficiales</h2>

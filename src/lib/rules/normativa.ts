@@ -18,12 +18,14 @@ import type { IsoDate } from '../parser/types'
 
 export type FuenteId =
   | 'orden-modelo-100'
+  | 'lirpf-art-11'
   | 'lirpf-art-14'
   | 'lirpf-art-25'
   | 'lirpf-art-26'
   | 'lirpf-art-80'
   | 'lirpf-arts-33-37'
   | 'manual-gastos'
+  | 'manual-individualizacion'
   | 'manual-doble-imposicion'
   | 'ayuda-intereses'
   | 'ayuda-dividendos'
@@ -65,6 +67,12 @@ export const NORMATIVA_IRPF_2025: NormativaInfo = {
       usedFor: 'Numeración de las casillas (0027, 0029, 0037…)',
     },
     {
+      id: 'lirpf-art-11',
+      label: 'Ley 35/2006 del IRPF, art. 11: individualización de rentas (BOE)',
+      url: `${LIRPF}#a11`,
+      usedFor: 'Reparto entre los titulares de una cuenta',
+    },
+    {
       id: 'lirpf-art-14',
       label: 'Ley 35/2006 del IRPF, art. 14: imputación temporal (BOE)',
       url: `${LIRPF}#a14`,
@@ -99,6 +107,12 @@ export const NORMATIVA_IRPF_2025: NormativaInfo = {
       label: 'Manual Práctico de Renta 2025: gastos de administración y depósito (AEAT)',
       url: `${AEAT_MANUAL_2025}/c05-rendimientos-capital-mobiliario/rendimientos-integrar-base-imponible-ahorro/rendimientos-obtenidos-participacion-fondos-propios-entidad/gastos-deducibles-administracion-deposito.html`,
       usedFor: 'Qué gastos son deducibles',
+    },
+    {
+      id: 'manual-individualizacion',
+      label: 'Manual Práctico de Renta 2025: individualización de los rendimientos del capital mobiliario (AEAT)',
+      url: `${AEAT_MANUAL_2025}/c05-rendimientos-capital-mobiliario/individualizacion-rendimientos-capital-mobiliario.html`,
+      usedFor: 'Qué parte declara cada titular; gananciales por mitad',
     },
     {
       id: 'manual-doble-imposicion',

@@ -7,6 +7,7 @@
  * debe valer para `rules_IRPF_2025`, `rules_IRPF_2026`, etc.
  */
 
+import type { Titularidad } from './titularidad'
 import type { IsoDate, CountryCode } from '../parser/types'
 
 /**
@@ -322,6 +323,12 @@ export interface IrpfSummary {
    * cobrados (p. ej. solo se cargó el DividendReport).
    */
   intereses?: IrpfIntereses
+  /**
+   * Cuenta con varios titulares. Con `modo: 'separada'`, todos los importes
+   * del resumen son ya la parte del titular (`porcentaje`). `undefined` con
+   * un solo titular.
+   */
+  titularidad?: Titularidad
   avisos: IrpfNotice[]
   generadoEl: string
   motorReglasVersion: string

@@ -53,7 +53,15 @@ import {
   mergeManualFxRates,
   missingFxKeys,
 } from '@lib/fx/manual'
-import { applyRules, type IrpfSummary } from '@lib/rules'
+import {
+  applyOwnershipShare,
+  applyRules,
+  isValidTitularidad,
+  ownershipShare,
+  TITULARIDAD_UNICA,
+  type IrpfSummary,
+  type Titularidad,
+} from '@lib/rules'
 import { loadManualFxRates, saveManualFxRates } from '@lib/storage/manual-fx'
 import {
   deleteSession as dbDeleteSession,
@@ -86,6 +94,11 @@ export interface SessionExportPayload {
    * taxES lo ignora al importar.
    */
   manualFx?: ManualFxRate[]
+  /**
+   * Titulares de la cuenta y forma de declarar. Opcional: solo se exporta con
+   * varios titulares, y los exports anteriores no lo traen.
+   */
+  titularidad?: Titularidad
 }
 
 /**
@@ -122,6 +135,7 @@ const sessionExportShape = z.object({
       }),
     )
     .optional(),
+  titularidad: z.unknown().optional(),
 })
 
 function parseJson(text: string): unknown {
@@ -167,6 +181,10 @@ function parsePlainExport(raw: unknown): SessionExportPayload {
     lastFileType: shape.data.lastFileType,
     // Las entradas inválidas se descartan sin rechazar la sesión entera.
     manualFx: (shape.data.manualFx ?? []).filter(isValidManualFxRate),
+    // Un valor inválido se ignora (un solo titular) sin rechazar la sesión.
+    ...(isValidTitularidad(shape.data.titularidad) && {
+      titularidad: shape.data.titularidad,
+    }),
   }
 }
 
@@ -215,6 +233,9 @@ export const useSessionStore = defineStore('session', () => {
   // Tipos de cambio a mano: lista única para toda la app. Se reasigna entera
   // en cada cambio (mismo motivo que `savedSessions`).
   const manualFxRates = shallowRef<ManualFxRate[]>([])
+  // Titulares de la sesión actual. `shallowRef` por lo mismo que los
+  // documentos: se guarda tal cual en IndexedDB.
+  const titularidad = shallowRef<Titularidad>(TITULARIDAD_UNICA)
 
   const mergeResult = computed(() =>
     attempt('fusionar los extractos', () =>
@@ -291,6 +312,7 @@ export const useSessionStore = defineStore('session', () => {
       return applyRules(applyManualFx(d, rates), {
         priorDocs: otherYearDocs.value.prior.map((p) => applyManualFx(p, rates)),
         laterDocs: otherYearDocs.value.later,
+        titularidad: titularidad.value,
       })
     }),
   )
@@ -363,6 +385,7 @@ export const useSessionStore = defineStore('session', () => {
     activityDoc.value = s.activityDoc
     fileName.value = s.fileName
     lastFileType.value = s.lastFileType
+    titularidad.value = isValidTitularidad(s.titularidad) ? s.titularidad : TITULARIDAD_UNICA
     activeSessionId.value = s.id
   }
 
@@ -391,6 +414,7 @@ export const useSessionStore = defineStore('session', () => {
       activityDoc: toRaw(activityDoc.value),
       fileName: fileName.value,
       lastFileType: lastFileType.value,
+      titularidad: { ...titularidad.value },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     }
@@ -493,6 +517,7 @@ export const useSessionStore = defineStore('session', () => {
     activityDoc.value = null
     fileName.value = null
     lastFileType.value = null
+    titularidad.value = TITULARIDAD_UNICA
     errorMessage.value = null
     activeSessionId.value = null
     await setActiveSessionId(null)
@@ -581,6 +606,23 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   // -----------------------------------------------------------------------
+  // Titulares de la cuenta
+  // -----------------------------------------------------------------------
+
+  /**
+   * Cambia los titulares de la sesión actual y la forma de declarar. El
+   * resumen se recalcula al momento; la sesión se guarda detrás. Devuelve
+   * `false` si el valor no es válido.
+   */
+  function setTitularidad(next: Titularidad): boolean {
+    if (!isValidTitularidad(next)) return false
+    titularidad.value =
+      next.modo === 'separada' ? { ...next } : { modo: next.modo, porcentaje: 100 }
+    void persistCurrent()
+    return true
+  }
+
+  // -----------------------------------------------------------------------
   // Import / Export JSON de sesión completa
   // -----------------------------------------------------------------------
 
@@ -592,7 +634,8 @@ export const useSessionStore = defineStore('session', () => {
   function exportDividendsCsv(): string | null {
     const d = mergedDoc.value
     if (!d) return null
-    return buildDividendsDetailCsv(d)
+    // Con la parte del titular, como el resto del resumen.
+    return buildDividendsDetailCsv(applyOwnershipShare(d, ownershipShare(titularidad.value)))
   }
 
   function exportPlusvaliasCsv(): string | null {
@@ -629,6 +672,7 @@ export const useSessionStore = defineStore('session', () => {
       used.has(manualFxKey(r.currency, r.date)),
     )
     if (manualFx.length > 0) payload.manualFx = manualFx
+    if (titularidad.value.modo !== 'unico') payload.titularidad = { ...titularidad.value }
     return JSON.stringify(payload, null, 2)
   }
 
@@ -697,6 +741,8 @@ export const useSessionStore = defineStore('session', () => {
    */
   function commitSessionImport(candidate: SessionImportCandidate): void {
     const { payload } = candidate
+    // Antes que los documentos: su cambio dispara el auto-guardado.
+    titularidad.value = payload.titularidad ?? TITULARIDAD_UNICA
     dividendDoc.value = payload.dividendDoc
     activityDoc.value = payload.activityDoc
     fileName.value = payload.fileName
@@ -736,6 +782,8 @@ export const useSessionStore = defineStore('session', () => {
     currentAccountId,
     manualFxRates,
     fxToEnter,
+    titularidad,
+    setTitularidad,
     setManualFxRate,
     setManualFxRateForDates,
     removeManualFxRate,

@@ -23,6 +23,7 @@ import CrossValidationCard from './CrossValidationCard.vue'
 import GastosView from './GastosView.vue'
 import InteresesView from './InteresesView.vue'
 import ManualFxPanel from './ManualFxPanel.vue'
+import TitularidadPanel from './TitularidadPanel.vue'
 import NormativaStatus from './NormativaStatus.vue'
 import IbkrEquivalenceCard from './IbkrEquivalenceCard.vue'
 import PassphraseDialog from './PassphraseDialog.vue'
@@ -192,39 +193,46 @@ function downloadJson(): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `irpf-${summary.value.taxYear}-resumen.json`
+  a.download = `irpf-${summary.value.taxYear}-resumen${fileSuffix()}.json`
   a.click()
   URL.revokeObjectURL(url)
+}
+
+/** Con declaración por separado, el nombre del archivo dice de qué parte es. */
+function fileSuffix(): string {
+  const t = summary.value.titularidad
+  if (t?.modo !== 'separada') return ''
+  return `-parte-${String(t.porcentaje).replace('.', '-')}`
 }
 
 function downloadSummaryCsv(): void {
   const csv = store.exportSummaryCsv()
   if (!csv) return
-  downloadTextFile(csv, `irpf-${summary.value.taxYear}-resumen-por-pais.csv`)
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-resumen-por-pais${fileSuffix()}.csv`)
 }
 
 function downloadDividendsCsv(): void {
   const csv = store.exportDividendsCsv()
   if (!csv) return
-  downloadTextFile(csv, `irpf-${summary.value.taxYear}-dividendos-detalle.csv`)
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-dividendos-detalle${fileSuffix()}.csv`)
 }
 
 function downloadPlusvaliasCsv(): void {
   const csv = store.exportPlusvaliasCsv()
   if (!csv) return
-  downloadTextFile(csv, `irpf-${summary.value.taxYear}-plusvalias-fifo.csv`)
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-plusvalias-fifo${fileSuffix()}.csv`)
 }
 
 function downloadInteresesCsv(): void {
   const csv = store.exportInteresesCsv()
   if (!csv || !summary.value) return
-  downloadTextFile(csv, `irpf-${summary.value.taxYear}-intereses.csv`)
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-intereses${fileSuffix()}.csv`)
 }
 
 function downloadGastosCsv(): void {
   const csv = store.exportGastosCsv()
   if (!csv) return
-  downloadTextFile(csv, `irpf-${summary.value.taxYear}-gastos-custodia.csv`)
+  downloadTextFile(csv, `irpf-${summary.value.taxYear}-gastos-custodia${fileSuffix()}.csv`)
 }
 
 const exportMenuOpen = ref(false)
@@ -389,6 +397,9 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
+
+    <!-- Titulares de la cuenta: con declaración por separado, reparte todo -->
+    <TitularidadPanel :tax-year="summary.motorReglasEjercicio" />
 
     <!-- Tipos de cambio que faltan (afectan a los totales de abajo) -->
     <ManualFxPanel />

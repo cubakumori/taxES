@@ -5,6 +5,7 @@ import { useSessionStore } from '@stores/session'
 import { formatEur, formatPct } from '@utils/format'
 import {
   checkRulesFreshness,
+  formatPorcentaje,
   getCountryName,
   getNormativa,
   type IrpfGastoAttribution,
@@ -164,6 +165,13 @@ function doPrint(): void {
           Generado el {{ today }} · taxES · motor {{ summary.motorReglasVersion }}
           · normativa IRPF {{ normativa.taxYear }} comprobada el
           {{ normativaVerifiedOn }}
+        </p>
+        <p v-if="summary.titularidad?.modo === 'separada'" class="meta">
+          <strong>Importes de tu parte: el {{ formatPorcentaje(summary.titularidad.porcentaje) }}
+            de la cuenta</strong>, porque cada titular presenta su propia declaración.
+        </p>
+        <p v-else-if="summary.titularidad?.modo === 'conjunta'" class="meta">
+          Cuenta con varios titulares y declaración conjunta: importes de la cuenta completa.
         </p>
         <p v-if="rulesFreshness.outdated" class="meta small">
           [AVISO] Reglas del ejercicio {{ rulesFreshness.rulesTaxYear }}: el último ejercicio

@@ -32,7 +32,8 @@ import NormativaStatus from '@components/NormativaStatus.vue'
         por doble imposición internacional, ganancias y pérdidas patrimoniales
         por transmisión de valores, desglose por país, avisos sobre retenciones
         por encima del convenio, etc. Aplica las reglas del ejercicio de cada
-        extracto y te avisa si aún no tiene las de ese año.
+        extracto y te avisa si aún no tiene las de ese año. Si la cuenta tiene
+        varios titulares y cada uno presenta su declaración, te da tu parte.
       </p>
       <p class="text-sm text-slate-700">
         Para el cálculo FIFO de plusvalías, la app agrega automáticamente los

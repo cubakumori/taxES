@@ -42,6 +42,7 @@ const groups: SectionGroup[] = [
       { id: 'roc', title: 'Return of Capital (ROC)' },
       { id: 'fifo', title: 'FIFO y plusvalías' },
       { id: 'gastos-custodia', title: 'Gastos de custodia' },
+      { id: 'titulares', title: 'Cuentas con varios titulares' },
     ],
   },
   {
@@ -787,6 +788,46 @@ Doble imposición → rendimiento neto extranjero
       </article>
 
       <!-- ==== Práctica ==== -->
+
+      <article id="titulares" class="scroll-mt-20">
+        <h2 class="text-2xl font-bold">Cuentas con varios titulares</h2>
+        <div class="mt-3 space-y-3 text-slate-700">
+          <p>
+            Lo que produce una cuenta con varios titulares se reparte entre ellos según su
+            participación (art. 11 LIRPF). Cómo se declara depende de si presentáis una
+            declaración conjunta o cada uno la suya.
+          </p>
+          <ul class="list-disc pl-6 space-y-1">
+            <li>
+              <strong>Declaración conjunta</strong> (matrimonio o unidad familiar): todos
+              los importes de la cuenta van en la misma declaración.
+            </li>
+            <li>
+              <strong>Cada uno la suya</strong>: cada titular declara su porcentaje de los
+              ingresos íntegros, de las retenciones y de los gastos deducibles, y también de
+              las ganancias y pérdidas por ventas. Lo mismo con la deducción por doble
+              imposición: cada uno se deduce su parte del impuesto pagado fuera.
+            </li>
+            <li>
+              <strong>¿Qué parte?</strong> La de quién aportó el dinero, no la de figurar en
+              la cuenta. En un matrimonio en gananciales, la mitad para cada cónyuge, salvo
+              que se justifique otra cuota. Si no está claro, consúltalo con un asesor.
+            </li>
+            <li>
+              <strong>En la app</strong>: indícalo en «Titulares de la cuenta», al principio
+              del resumen. Con declaración por separado, todas las cifras (resumen, guía de
+              Renta Web, versión imprimible y CSV) salen ya con tu parte. Para ver las
+              cifras del otro titular, basta con cambiar el porcentaje.
+            </li>
+          </ul>
+          <p><strong>Ejemplo</strong> (dos titulares en gananciales, cada uno la suya):</p>
+          <pre class="bg-slate-100 rounded p-3 text-xs font-mono overflow-x-auto">Cuenta completa      Dividendos 400,00 €   Retención en origen 60,00 €
+Cada titular (50 %)  Dividendos 200,00 €   Retención en origen 30,00 €</pre>
+          <p class="text-xs text-slate-500">
+            <FuenteLinks :ids="['manual-individualizacion', 'lirpf-art-11']" />
+          </p>
+        </div>
+      </article>
 
       <article id="extracto-ibkr" class="scroll-mt-20">
         <h2 class="text-2xl font-bold">El extracto de IBKR</h2>

@@ -10,6 +10,17 @@ export { computeGastosAdministracionDeposito, GASTOS_CASILLA } from './gastos'
 export type { GastosResult } from './gastos'
 export { computeIntereses, INTERESES_CASILLA } from './intereses'
 export type { InteresesResult } from './intereses'
+export {
+  applyOwnershipShare,
+  formatPorcentaje,
+  isValidPorcentaje,
+  isValidTitularidad,
+  ownershipShare,
+  parsePorcentaje,
+  PORCENTAJE_POR_DEFECTO,
+  TITULARIDAD_UNICA,
+} from './titularidad'
+export type { ModoTitularidad, Titularidad } from './titularidad'
 export { getTreatyInfo, TREATY_RATES_IRPF_2025 } from './treaty-rates'
 export type { TreatyInfo } from './treaty-rates'
 export { computeIbkrEquivalence } from './ibkr-equivalence'
@@ -26,5 +37,6 @@ export {
   LATEST_RULES_TAX_YEAR,
   RULES_ENGINES,
   selectRulesEngine,
+  TITULARIDAD_NOTICE_CODE,
 } from './engines'
 export type { RulesEngine, RulesFreshness, RulesOptions, RulesSelection } from './engines'

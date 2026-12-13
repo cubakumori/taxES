@@ -348,3 +348,83 @@ describe('session store — mismo tipo para varias fechas', () => {
     expect(store.summary?.gastos?.custodia.rowsExcludedMissingFx).toBe(0)
   })
 })
+
+describe('session store — titulares de la cuenta', () => {
+  async function storeWithDividends() {
+    const store = freshStore()
+    await store.loadFile(csvFile(DIVIDEND_REPORT_BASIC_2025))
+    await waitForSaved(SESSION_2025)
+    return store
+  }
+
+  it('por separado reparte el resumen, se guarda con la sesión y vuelve al recargar', async () => {
+    const store = await storeWithDividends()
+    const full = store.summary!.casillaDividendos.ingresosIntegros
+    const fullCsv = store.exportDividendsCsv()
+    expect(store.titularidad.modo).toBe('unico')
+
+    expect(store.setTitularidad({ modo: 'separada', porcentaje: 50 })).toBe(true)
+    expect(store.summary!.casillaDividendos.ingresosIntegros).toBeCloseTo(full / 2, 8)
+    expect(store.summary!.titularidad).toEqual({ modo: 'separada', porcentaje: 50 })
+    await vi.waitFor(() =>
+      expect((fakeDb.sessions.get(SESSION_2025) as StoredSession).titularidad).toEqual({
+        modo: 'separada',
+        porcentaje: 50,
+      }),
+    )
+
+    const reloaded = freshStore()
+    await reloaded.init()
+    expect(reloaded.titularidad).toEqual({ modo: 'separada', porcentaje: 50 })
+    expect(reloaded.summary!.casillaDividendos.ingresosIntegros).toBeCloseTo(full / 2, 8)
+
+    // El CSV de dividendos también sale con la parte del titular.
+    const csv = reloaded.exportDividendsCsv()!
+    expect(csv).toBeTruthy()
+    expect(csv).not.toBe(fullCsv)
+
+    await reloaded.newSession()
+    expect(reloaded.titularidad.modo).toBe('unico')
+  })
+
+  it('conjunta guarda 100 % aunque se pase otro porcentaje, y rechaza valores no válidos', async () => {
+    const store = await storeWithDividends()
+    expect(store.setTitularidad({ modo: 'conjunta', porcentaje: 30 })).toBe(true)
+    expect(store.titularidad).toEqual({ modo: 'conjunta', porcentaje: 100 })
+    expect(store.setTitularidad({ modo: 'separada', porcentaje: 0 })).toBe(false)
+    expect(store.setTitularidad({ modo: 'separada', porcentaje: 120 })).toBe(false)
+    expect(store.titularidad).toEqual({ modo: 'conjunta', porcentaje: 100 })
+  })
+
+  it('viaja en el export de sesión y se aplica al importar', async () => {
+    const store = await storeWithDividends()
+    store.setTitularidad({ modo: 'separada', porcentaje: 25 })
+    const json = store.exportSessionJson()
+    expect(JSON.parse(json).titularidad).toEqual({ modo: 'separada', porcentaje: 25 })
+
+    fakeDb.sessions.clear()
+    fakeDb.active = null
+    const other = freshStore()
+    await other.init()
+    other.commitSessionImport(other.readSessionImport(json))
+    expect(other.titularidad).toEqual({ modo: 'separada', porcentaje: 25 })
+    await vi.waitFor(() =>
+      expect((fakeDb.sessions.get(SESSION_2025) as StoredSession).titularidad).toEqual({
+        modo: 'separada',
+        porcentaje: 25,
+      }),
+    )
+  })
+
+  it('un solo titular no añade nada al export, y un valor no válido se ignora al importar', async () => {
+    const store = await storeWithDividends()
+    const data = JSON.parse(store.exportSessionJson())
+    expect(data.titularidad).toBeUndefined()
+
+    data.titularidad = { modo: 'separada', porcentaje: 500 }
+    const candidate = store.readSessionImport(JSON.stringify(data))
+    expect(candidate.payload.titularidad).toBeUndefined()
+    store.commitSessionImport(candidate)
+    expect(store.titularidad.modo).toBe('unico')
+  })
+})

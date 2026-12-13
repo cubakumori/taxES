@@ -25,10 +25,18 @@ import {
   RULES_VERSION as VERSION_2025,
   type Irpf2025Options,
 } from './rules_IRPF_2025'
-import type { IrpfSummary } from './types'
+import { applyOwnershipShare, formatPorcentaje, ownershipShare, type Titularidad } from './titularidad'
+import type { IrpfNotice, IrpfSummary } from './types'
 
 /** Opciones comunes a todos los motores (extractos de otros ejercicios). */
-export type RulesOptions = Irpf2025Options
+export type RulesOptions = Irpf2025Options & {
+  /**
+   * Cuenta con varios titulares. Con declaración por separado, todos los
+   * importes se reducen a la parte del titular antes de aplicar las reglas.
+   * Sin indicar, un solo titular.
+   */
+  titularidad?: Titularidad
+}
 
 export interface RulesEngine {
   taxYear: number
@@ -84,19 +92,52 @@ export function applyRules(
   engines: readonly [RulesEngine, ...RulesEngine[]] = RULES_ENGINES,
 ): IrpfSummary {
   const { engine, exact } = selectRulesEngine(doc.taxYear, engines)
-  const summary = engine.apply(doc, options)
-  if (exact) return summary
-  const available = engines.map((e) => e.taxYear).join(', ')
+  const { titularidad, ...engineOptions } = options
+  const share = ownershipShare(titularidad)
+  const scale = (d: StatementDocument) => applyOwnershipShare(d, share)
+  const summary = engine.apply(scale(doc), {
+    ...engineOptions,
+    ...(engineOptions.priorDocs && { priorDocs: engineOptions.priorDocs.map(scale) }),
+    ...(engineOptions.laterDocs && { laterDocs: engineOptions.laterDocs.map(scale) }),
+  })
+
+  const avisos: IrpfNotice[] = []
+  if (!exact) {
+    const available = engines.map((e) => e.taxYear).join(', ')
+    avisos.push({
+      severity: 'warn',
+      code: 'rules-year-mismatch',
+      message: `Este extracto es del ejercicio ${doc.taxYear}, pero taxES no incluye las reglas de ese ejercicio (solo las de ${available}). Se han aplicado las de ${engine.taxYear}, las más cercanas. Los números de casilla, los límites de convenio y los criterios pueden ser distintos en ${doc.taxYear}: contrástalos con el Manual Práctico de Renta de ese año antes de usar estas cifras.`,
+    })
+  }
+  const notice = titularidadNotice(titularidad)
+  if (notice) avisos.push(notice)
+  const multi = titularidad !== undefined && titularidad.modo !== 'unico'
+  if (avisos.length === 0 && !multi) return summary
   return {
     ...summary,
-    avisos: [
-      {
-        severity: 'warn',
-        code: 'rules-year-mismatch',
-        message: `Este extracto es del ejercicio ${doc.taxYear}, pero taxES no incluye las reglas de ese ejercicio (solo las de ${available}). Se han aplicado las de ${engine.taxYear}, las más cercanas. Los números de casilla, los límites de convenio y los criterios pueden ser distintos en ${doc.taxYear}: contrástalos con el Manual Práctico de Renta de ese año antes de usar estas cifras.`,
-      },
-      ...summary.avisos,
-    ],
+    ...(multi && { titularidad }),
+    avisos: [...avisos, ...summary.avisos],
+  }
+}
+
+/** Código del aviso que explica de quién son los importes del resumen. */
+export const TITULARIDAD_NOTICE_CODE = 'titularidad'
+
+function titularidadNotice(t: Titularidad | undefined): IrpfNotice | null {
+  if (!t || t.modo === 'unico') return null
+  if (t.modo === 'conjunta') {
+    return {
+      severity: 'info',
+      code: TITULARIDAD_NOTICE_CODE,
+      message:
+        'Cuenta con varios titulares y declaración conjunta: los importes son los de la cuenta completa y van todos en la misma declaración.',
+    }
+  }
+  return {
+    severity: 'info',
+    code: TITULARIDAD_NOTICE_CODE,
+    message: `Cuenta con varios titulares y declaración por separado: todos los importes son tu parte, el ${formatPorcentaje(t.porcentaje)} de lo que figura en los extractos. Cada titular declara su porcentaje de los ingresos, las retenciones y los gastos (art. 11 LIRPF).`,
   }
 }
 

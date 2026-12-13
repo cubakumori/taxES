@@ -15,11 +15,13 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 - [ ] Parser de **WithholdingRefundEvent** + netting en el motor de reglas. Tipo ya existe; falta el parsing y la integración
 - [ ] Parser explícito de **operaciones Fórex** del Informe de Actividad → `FxConversionEvent` (hoy se cuentan y se emite warning)
 - [ ] Parser **HTML** del extracto como fallback si el usuario solo dispone del HTML
+- [ ] Detectar en el Informe de Actividad si la cuenta es **conjunta** y proponer «Varios titulares» en el resumen (sin guardar nombres). Comprobarlo con un extracto real
 - [ ] Atribución de comisiones a su valor: `parseFees` busca el símbolo como subcadena de la descripción, y un símbolo corto puede casar con otro texto. Afinar (símbolo como palabra completa, conid o ISIN si la línea lo trae). Afecta a qué gastos de custodia minoran la renta extranjera
 
 ## FX
 
-- [ ] Fuente alternativa para divisas no publicadas por el BCE (TWD en el caso real del autor, tasas del broker derivadas del DividendReport, etc.). Hoy el usuario puede introducir esos tipos a mano (`src/lib/fx/manual.ts`); una fuente automática le ahorraría teclearlos
+- [ ] Fuente alternativa para divisas no publicadas por el BCE (TWD en el caso real del autor, tasas del broker derivadas del DividendReport, etc.). Hoy el usuario puede introducir esos tipos a mano (`src/lib/fx/manual.ts`); una fuente automática le ahorraría teclearlos. Candidata: IBKR paga la custodia en TWD con conversiones automáticas USD→TWD (se ven en el FX Income Worksheet y deberían estar en el Informe de Actividad); con el USD del BCE dan un tipo cruzado TWD→EUR por fecha que la app podría proponer
+- [ ] **Diferencias de cambio**: convertir divisa genera ganancia o pérdida patrimonial (criterio de la DGT). IBKR las calcula en su «FX Income Worksheet», con sus tipos y criterios de EE. UU. Como mucho, leer ese CSV y mostrar el neto como referencia, con «consulta con un asesor»
 - [ ] Soporte para cuentas IBKR con divisa base distinta a EUR (hoy el DividendReport de esas cuentas se rechaza con un error claro)
 
 ## Próximos ejercicios
@@ -55,6 +57,9 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 
 ### Asistencia con IA (backend `/api/ai/*`)
 > Proxy a un proveedor con clave en servidor para: (a) resumir cambios del Manual AEAT año a año, (b) explicar al usuario casillas concretas, (c) detectar casos raros en su extracto. Empezar en modo asistido (propuestas para el desarrollador), nunca autónomo en producción. El caso (a) encaja con la revisión anual de normativa de «Próximos ejercicios»: la IA propone, el desarrollador revisa y publica una versión nueva.
+
+### Conexión directa con IBKR (Flex Web Service)
+> Descargar los extractos con un token de solo lectura y una Flex Query, sin bajarlos a mano (lo hace Constance desde su servidor local). En la web pública no encaja: el servicio no envía cabeceras CORS y haría falta un servidor intermedio por el que pasarían el token y el extracto completo. Solo tendría sentido en una versión que corra en el ordenador del usuario (self-host o escritorio), y exige un lector del formato Flex. Ventajas: los años anteriores para el FIFO sin descargarlos y el tipo de cambio de IBKR en cada movimiento.
 
 ### Otros brokers
 > Degiro, Trade Republic, Freedom24, etc. Mantener el modelo interno neutro y añadir parsers específicos por broker. Ver `CONTRIBUTING.md` → "Añadir un broker nuevo".

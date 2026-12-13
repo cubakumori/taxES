@@ -3,6 +3,7 @@
  * `${taxYear}-${accountId}` y contiene los dos documentos parseados.
  */
 
+import type { Titularidad } from '@lib/rules/titularidad'
 import { dbDelete, dbGet, dbGetAll, dbPut, STORES } from './db'
 import type { IbkrFileType, StatementDocument } from '@lib/parser'
 
@@ -17,6 +18,11 @@ export interface StoredSession {
   activityDoc: StatementDocument | null
   fileName: string | null
   lastFileType: IbkrFileType | null
+  /**
+   * Titulares de la cuenta y forma de declarar. Opcional: las sesiones
+   * guardadas antes de existir esta opción no lo traen (un solo titular).
+   */
+  titularidad?: Titularidad
   createdAt: string
   updatedAt: string
 }
