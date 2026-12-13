@@ -8,6 +8,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-13
+
 Correcciones de una revisión completa de seguridad y de código (12 hallazgos), más un fallo de persistencia descubierto al verificarlas. Además, cálculo de los gastos de administración y depósito deducibles (casilla 0037), y registro de la normativa aplicada con sus fuentes oficiales y aviso cuando las reglas se quedan atrasadas.
 
 ### Feature — Gastos de administración y depósito de valores (casilla 0037)
@@ -182,7 +184,7 @@ Cambiada a `/ibkr/` (anclada). Los 8 ficheros añadidos al repo en el mismo comm
 
 ## [1.1.1] — 2026-05-05
 
-Pulido de seguridad, código y UX a partir de una revisión completa. Sin cambios en el motor fiscal: las cifras IRPF que produce la app son idénticas a las de 1.1.0 con los mismos extractos de entrada. Compatible con backups cifrados creados por versiones previas. *(Errata: no lo era. El AAD se añadió sin versionar el formato y los backups de 1.1.0 o anteriores dejaron de abrirse; corregido en la versión siguiente, ver «Backups cifrados de versiones anteriores vuelven a abrirse».)*
+Pulido de seguridad, código y UX a partir de una revisión completa. Sin cambios en el motor fiscal: las cifras IRPF que produce la app son idénticas a las de 1.1.0 con los mismos extractos de entrada. Compatible con backups cifrados creados por versiones previas. *(Errata: no lo era. El AAD se añadió sin versionar el formato y los backups de 1.1.0 o anteriores dejaron de abrirse; corregido en 1.2.0, ver «Backups cifrados de versiones anteriores vuelven a abrirse».)*
 
 ### Seguridad — Cabeceras HTTP estrictas en producción (helmet + CSP)
 
