@@ -555,6 +555,26 @@ export const useSessionStore = defineStore('session', () => {
     return true
   }
 
+  /**
+   * Mismo tipo para varias fechas de una divisa (p. ej. todas las que faltan).
+   * Cada fecha se guarda por separado, como si se hubiera tecleado una a una.
+   */
+  function setManualFxRateForDates(
+    currency: string,
+    dates: readonly string[],
+    unitsPerEur: number,
+  ): boolean {
+    const enteredAt = new Date().toISOString()
+    const added = dates.map((date) => ({ currency, date, unitsPerEur, enteredAt }))
+    if (added.length === 0 || !added.every(isValidManualFxRate)) return false
+    const keys = new Set(added.map((r) => manualFxKey(r.currency, r.date)))
+    persistManualFx([
+      ...manualFxRates.value.filter((r) => !keys.has(manualFxKey(r.currency, r.date))),
+      ...added,
+    ])
+    return true
+  }
+
   function removeManualFxRate(currency: string, date: string): void {
     const key = manualFxKey(currency, date)
     persistManualFx(manualFxRates.value.filter((r) => manualFxKey(r.currency, r.date) !== key))
@@ -717,6 +737,7 @@ export const useSessionStore = defineStore('session', () => {
     manualFxRates,
     fxToEnter,
     setManualFxRate,
+    setManualFxRateForDates,
     removeManualFxRate,
     init,
     loadFile,

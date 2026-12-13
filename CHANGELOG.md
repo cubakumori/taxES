@@ -34,13 +34,13 @@ Los importes en divisas o fechas sin tipo del BCE (TWD, CNH…) ya no se quedan 
 - `collectFxToEnter()` lista lo que cambia el resumen del ejercicio, agrupado por divisa y fecha. Incluye las comisiones de custodia y de ADR, los intereses, las ventas y las compras (también de años anteriores) que forman el coste FIFO de lo vendido
 - Convenio del BCE: unidades de la divisa por 1 euro. Admite coma o punto decimal
 - Una sola lista para toda la app, guardada en IndexedDB (`src/lib/storage/manual-fx.ts`): un tipo es un dato de una fecha, no de una sesión, y sirve también para las compras de años anteriores
-- UI: apartado «Tipos de cambio que faltan» al principio del resumen. Abierto mientras quede algo pendiente, con el importe en euros resultante de cada tipo
+- UI: apartado «Tipos de cambio que faltan» al principio del resumen, agrupado por divisa. Abierto mientras quede algo pendiente, con el importe en euros resultante de cada tipo. Con varias fechas pendientes en una divisa (p. ej. custodia diaria en TWD) se puede aplicar el mismo tipo a todas de una vez; se avisa de que es una aproximación y cada fecha se guarda por separado. Las listas largas de fechas salen plegadas
 - Las filas de gastos, intereses y plusvalías convertidas con un tipo manual llevan la marca «manual», también en los CSV (columna nueva al final)
 - La vista imprimible lista los tipos introducidos
 - Los avisos de «sin tipo de cambio» remiten al nuevo apartado en vez de pedir el cálculo aparte
 - Export de sesión: campo opcional `manualFx` con los tipos que usan sus extractos; el formato sigue en `v: 1`. Al importar, solo rellena huecos: si ya hay un tipo para la misma divisa y fecha, se queda el actual. Los exports anteriores se siguen leyendo
 - Conceptos, «Divisas y tipo de cambio»: cómo y con qué fuente introducir un tipo
-- 26 tests nuevos (lectura del número, conversión y avisos, lista de pendientes con FIFO multi-año, store: guardado, recarga, export e import): 256 en total
+- 27 tests nuevos (lectura del número, conversión y avisos, lista de pendientes con FIFO multi-año, store: guardado, recarga, mismo tipo para varias fechas, export e import): 257 en total
 
 ### Fix
 

@@ -330,3 +330,21 @@ describe('session store — tipos de cambio a mano', () => {
     expect(() => store.readSessionImport(JSON.stringify(data))).not.toThrow()
   })
 })
+
+describe('session store — mismo tipo para varias fechas', () => {
+  it('guarda cada fecha por separado y rechaza un tipo no válido', async () => {
+    const store = freshStore()
+    await store.loadFile(csvFile(ACTIVITY_STATEMENT_WITH_FEES_2025))
+    const twd = store.fxToEnter.filter((i) => i.currency === 'TWD').map((i) => i.date)
+    expect(twd.length).toBeGreaterThan(1)
+
+    expect(store.setManualFxRateForDates('TWD', twd, 0)).toBe(false)
+    expect(store.setManualFxRateForDates('TWD', [], 35)).toBe(false)
+    expect(store.manualFxRates).toHaveLength(0)
+
+    expect(store.setManualFxRateForDates('TWD', twd, 35)).toBe(true)
+    expect(store.manualFxRates.map((r) => r.date).sort()).toEqual([...twd].sort())
+    expect(store.fxToEnter.every((i) => i.rate?.unitsPerEur === 35)).toBe(true)
+    expect(store.summary?.gastos?.custodia.rowsExcludedMissingFx).toBe(0)
+  })
+})
