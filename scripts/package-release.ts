@@ -2,10 +2,15 @@
  * Empaqueta lo que hay que subir a un servidor para instalar taxES, o para
  * actualizarlo desde una versión anterior, con las instrucciones dentro.
  *
- *   npm run deploy:package                     # paquete completo (instalación nueva)
- *   npm run deploy:package -- --since 1.3.0    # solo lo que cambió desde la 1.3.0
+ *   npm run deploy:package          # paquete completo (instalación nueva)
+ *   npm run deploy:package 1.3.0    # solo lo que cambió desde la 1.3.0
  *
- * Con `--since`, compila también la versión indicada (su etiqueta de git,
+ * La versión va suelta porque npm se queda las opciones con guiones que no
+ * van detrás de `--`: `npm run deploy:package --since 1.3.0` le llega al
+ * script como `1.3.0` (y npm avisa de que dejará de aceptarlo). La forma
+ * larga `npm run deploy:package -- --since 1.3.0` sigue valiendo.
+ *
+ * Con una versión, compila también la versión indicada (su etiqueta de git,
  * `v1.3.0`) en una carpeta temporal y compara fichero a fichero. Así el
  * paquete lleva solo los ficheros nuevos o cambiados, más la lista de los que
  * sobran. Como Vite pone una huella en el nombre de cada fichero de
@@ -284,13 +289,14 @@ function parseArgs(argv: string[]): { since: string | null; allowDirty: boolean 
     else if (a === '--allow-dirty') allowDirty = true
     else if (a === '--help' || a === '-h') {
       console.log(
-        'Uso: npm run deploy:package [-- --since <versión>]\n' +
-          '  Sin --since: paquete completo. Con --since 1.3.0: solo lo que cambió desde v1.3.0.',
+        'Uso: npm run deploy:package [<versión>]\n' +
+          '  Sin versión: paquete completo. Con 1.3.0: solo lo que cambió desde v1.3.0.',
       )
       process.exit(0)
-    } else throw new UsageError(`Opción desconocida: ${a}`)
+    } else if (!a.startsWith('-') && since === null) since = a
+    else throw new UsageError(`Opción desconocida: ${a}`)
   }
-  if (since === '') throw new UsageError('Falta la versión tras --since (p. ej. --since 1.3.0).')
+  if (since === '') throw new UsageError('Falta la versión (p. ej. npm run deploy:package 1.3.0).')
   return { since, allowDirty }
 }
 

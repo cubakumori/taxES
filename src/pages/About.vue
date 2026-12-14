@@ -105,7 +105,7 @@ import NormativaStatus from '@components/NormativaStatus.vue'
       </p>
       <div class="flex flex-wrap gap-2 pt-1">
         <a
-          href="https://github.com/"
+          href="https://github.com/cubakumori/taxES"
           target="_blank"
           rel="noopener"
           class="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"

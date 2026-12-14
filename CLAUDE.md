@@ -57,7 +57,7 @@ npm start          # Producción: sirve dist/ + /api/health
 npm run typecheck  # vue-tsc --noEmit
 npm test           # Suite Vitest
 npm run fx:update  # Refresca los tipos BCE
-npm run deploy:package [-- --since 1.3.0]  # Paquete para un servidor propio (release/)
+npm run deploy:package [1.3.0]  # Paquete para un servidor propio (release/)
 ```
 
 ### Flujo de datos

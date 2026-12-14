@@ -8,6 +8,10 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-14
+
+Cuentas con varios titulares: si cada titular presenta su declaración, todo el resumen sale con su parte. Además, la app rechaza el Informe de Actividad en inglés en vez de perder datos en silencio, explica mejor qué documentos de IBKR hacen falta y trae un paquete para instalar o actualizar taxES en un servidor propio.
+
 ### Feature — Cuentas con varios titulares
 
 Lo que produce una cuenta con varios titulares se reparte entre ellos según su participación (art. 11 LIRPF). Si cada uno presenta su propia declaración, cada uno declara su porcentaje de los ingresos, las retenciones y los gastos (Manual Práctico de Renta, individualización de los rendimientos del capital mobiliario).
@@ -33,11 +37,16 @@ Lo que produce una cuenta con varios titulares se reparte entre ellos según su 
 
 ### Infra — Paquete para subir a un servidor propio
 
-- `npm run deploy:package` (nuevo, `scripts/package-release.ts`): compila y deja en `release/` un .zip con lo que hay que subir a un servidor propio, de hosting estático o con Express, y un `LEEME.md` con los pasos. Con `-- --since 1.3.0`, solo lo que cambió desde esa versión, más la lista de ficheros que sobran (`ELIMINAR.txt`) y si hace falta `npm ci`
+- `npm run deploy:package` (nuevo, `scripts/package-release.ts`): compila y deja en `release/` un .zip con lo que hay que subir a un servidor propio, de hosting estático o con Express, y un `LEEME.md` con los pasos. Con una versión (`npm run deploy:package 1.3.0`), solo lo que cambió desde ella, más la lista de ficheros que sobran (`ELIMINAR.txt`) y si hace falta `npm ci`. La versión va suelta porque npm se queda las opciones con guiones que no van detrás de `--` (`-- --since 1.3.0` también vale)
 - Para comparar, compila la versión antigua desde su etiqueta en una carpeta temporal; reutiliza `node_modules` si las dependencias no cambiaron. No empaqueta con cambios sin commit
 - El paquete añade a la web un `version.json` con la versión y el commit, para saber qué hay instalado antes de actualizar
 - Cloudflare Pages no lo necesita: despliega solo en cada push
 - Comprobado: el paquete desde la 1.3.0 y el completo se generan bien, y la instalación con Express arranca a partir del completo (`/`, `/conceptos` y `/api/health` responden)
+
+### Infra — Otros
+
+- Fuera el aviso `DeprecationWarning: module.register() is deprecated` (DEP0205) que Node 26 daba al arrancar `npm run dev` y al compilar. Lo provocaban el plugin de Tailwind al cargar `vite.config.ts` y `tsx`; sus versiones nuevas usan `module.registerHooks()`: Tailwind (`tailwindcss`, `@tailwindcss/vite`) 4.2 → 4.3 y `tsx` 4.21 → 4.23, que arrastra `esbuild` 0.27 → 0.28, compartido con Vite. Comprobado que la app se ve igual
+- «Acerca de» enlaza al repositorio (antes apuntaba a la portada de GitHub) y el README muestra la insignia de CI
 
 ### Decisiones — Sin conexión directa con IBKR
 
