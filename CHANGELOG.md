@@ -8,6 +8,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### UX — «Acerca de»
+
+- Muestra la versión y el commit con que se ha compilado, enlazado a GitHub, más un enlace a las novedades (este CHANGELOG). Así se puede comprobar qué código exacto sirve la web. Vite los inyecta al compilar (`__APP_VERSION__` desde `package.json`, `__APP_COMMIT__` desde Cloudflare Pages, GitHub Actions o `git`); solo los usa esa página, así que un commit nuevo no cambia el resto de ficheros
+- «¿Te ha sido útil?»: enlace discreto para colaborar con PayPal, junto al botón de Ko-fi
+- El botón de Ko-fi cambiaba de color al pasar el ratón con `onmouseover` en línea, que la CSP de producción bloquea (`script-src 'self'`). Ahora lo hace con clases de Tailwind
+
 ## [1.4.0] — 2026-12-14
 
 Cuentas con varios titulares: si cada titular presenta su declaración, todo el resumen sale con su parte. Además, la app rechaza el Informe de Actividad en inglés en vez de perder datos en silencio, explica mejor qué documentos de IBKR hacen falta y trae un paquete para instalar o actualizar taxES en un servidor propio.

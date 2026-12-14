@@ -1,10 +1,41 @@
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'path'
+
+const { version } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
+  version: string
+}
+
+/**
+ * Commit corto del código que se compila, para que «Acerca de» diga
+ * exactamente qué versión se está sirviendo. Cloudflare Pages y GitHub
+ * Actions lo dan en una variable; en local se pregunta a git.
+ */
+function buildCommit(): string {
+  const fromCi = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA
+  if (fromCi) return fromCi.slice(0, 7)
+  try {
+    return execSync('git rev-parse --short=7 HEAD', {
+      cwd: __dirname,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim()
+  } catch {
+    return ''
+  }
+}
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+  // Solo los usa «Acerca de»: un commit nuevo cambia ese fichero y ningún otro.
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+    __APP_COMMIT__: JSON.stringify(buildCommit()),
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

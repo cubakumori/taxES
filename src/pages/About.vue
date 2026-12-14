@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { Coffee, Github, Lock, ShieldAlert } from 'lucide-vue-next'
 import NormativaStatus from '@components/NormativaStatus.vue'
+
+const REPO = 'https://github.com/cubakumori/taxES'
+const version = __APP_VERSION__
+const commit = __APP_COMMIT__
 </script>
 
 <template>
@@ -10,6 +14,28 @@ import NormativaStatus from '@components/NormativaStatus.vue'
       <p class="mt-2 text-slate-600">
         Una herramienta para preparar la declaración de la renta española (IRPF)
         a partir de los extractos anuales de Interactive Brokers.
+      </p>
+      <p class="mt-2 text-xs text-slate-500" data-testid="app-version">
+        Versión {{ version }}
+        <template v-if="commit">
+          · código
+          <a
+            :href="`${REPO}/commit/${commit}`"
+            target="_blank"
+            rel="noopener"
+            class="font-mono underline decoration-slate-300 hover:text-slate-700"
+            title="El commit de GitHub con el que se ha compilado esta versión"
+            >{{ commit }}</a
+          >
+        </template>
+        ·
+        <a
+          :href="`${REPO}/blob/main/CHANGELOG.md`"
+          target="_blank"
+          rel="noopener"
+          class="underline decoration-slate-300 hover:text-slate-700"
+          >novedades</a
+        >
       </p>
     </header>
 
@@ -105,7 +131,7 @@ import NormativaStatus from '@components/NormativaStatus.vue'
       </p>
       <div class="flex flex-wrap gap-2 pt-1">
         <a
-          href="https://github.com/cubakumori/taxES"
+          :href="REPO"
           target="_blank"
           rel="noopener"
           class="inline-flex items-center gap-2 px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
@@ -127,22 +153,27 @@ import NormativaStatus from '@components/NormativaStatus.vue'
         un café. Cada donación motiva a seguir añadiendo features (otros
         brokers, Modelo 720, dark mode…).
       </p>
-      <div class="pt-2">
+      <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
         <a
           href="https://ko-fi.com/kumoricuba"
           target="_blank"
           rel="noopener"
-          class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white shadow-sm transition-colors"
-          style="background-color: #ff5e5b"
-          onmouseover="this.style.backgroundColor='#e54f4c'"
-          onmouseout="this.style.backgroundColor='#ff5e5b'"
+          class="inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold text-white shadow-sm transition-colors bg-[#ff5e5b] hover:bg-[#e54f4c]"
         >
           <Coffee class="w-5 h-5" />
           Invítame un café en Ko-fi
         </a>
+        <a
+          href="https://paypal.me/ernestortiz"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium border border-[#003087]/30 bg-white/70 text-[#003087] hover:bg-white transition-colors"
+        >
+          o con PayPal
+        </a>
       </div>
       <p class="text-xs text-slate-500 pt-2">
-        ko-fi.com/kumoricuba · opcional, sin ataduras
+        ko-fi.com/kumoricuba · paypal.me/ernestortiz · opcional, sin ataduras
       </p>
     </section>
   </div>
