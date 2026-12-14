@@ -2,7 +2,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { createServer as createHttpServer } from 'http'
 import { fileURLToPath } from 'url'
-import { dirname, resolve } from 'path'
+import { basename, dirname, resolve } from 'path'
 import { api } from './api/index'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -28,6 +28,10 @@ const isLoopback = HOST === '127.0.0.1' || HOST === '::1' || HOST === 'localhost
 // Mantener sincronizado con `public/_headers` (canal Cloudflare Pages).
 const PERMISSIONS_POLICY =
   'camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), accelerometer=(), gyroscope=(), magnetometer=()'
+
+// Ficheros de `dist/` que no se guardan en caché HTTP sin revalidar. Mantener
+// sincronizado con `public/_headers`.
+const REVALIDATE_ALWAYS = new Set(['sw.js', 'manifest.webmanifest'])
 
 async function start() {
   const app = express()
@@ -109,7 +113,18 @@ async function start() {
         res.status(404).type('text/plain').send('Not found')
       },
     )
-    app.use(express.static(distPath))
+    // Modo sin conexión (PWA): el service worker y el manifest se revalidan
+    // en cada visita (igual que en `public/_headers`); en una caché larga, los
+    // navegadores tardarían en enterarse de que hay una versión nueva. La CSP
+    // de arriba ya los cubre: `script-src 'self'` vale para el worker (no hay
+    // `worker-src`) y `default-src 'self'` para el manifest.
+    app.use(
+      express.static(distPath, {
+        setHeaders(res, filePath) {
+          if (REVALIDATE_ALWAYS.has(basename(filePath))) res.setHeader('Cache-Control', 'no-cache')
+        },
+      }),
+    )
     app.get('*', (_req, res) => {
       res.sendFile(resolve(distPath, 'index.html'))
     })

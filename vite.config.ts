@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { execSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'path'
+import { serviceWorker } from './src/lib/pwa/vite-plugin'
 
 const { version } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as {
   version: string
@@ -30,8 +31,10 @@ function buildCommit(): string {
 }
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
-  // Solo los usa «Acerca de»: un commit nuevo cambia ese fichero y ningún otro.
+  // serviceWorker(): genera dist/sw.js (modo sin conexión), ver src/lib/pwa/.
+  plugins: [vue(), tailwindcss(), serviceWorker()],
+  // Solo los usa «Acerca de»: un commit nuevo cambia ese fichero y ningún otro
+  // (más `sw.js`, cuya lista lleva la huella de cada fichero).
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __APP_COMMIT__: JSON.stringify(buildCommit()),

@@ -14,6 +14,8 @@ Foco: dividendos, intereses, retenciones, gastos de custodia, deducción por dob
 
 Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parseo corre 100 % en tu navegador, los archivos no se suben a ningún servidor. Hosting estático en Cloudflare Pages con CSP estricta — la app no tiene capacidad técnica de exfiltrar nada aunque quisiera.
 
+Tras la primera visita **funciona sin conexión**: si no te fías, carga la página, desconecta internet y comprueba que todo sigue igual. También se puede **instalar como aplicación** desde Chrome, Edge o Safari («Añadir al Dock»); los pasos están en «Acerca de».
+
 ---
 
 ## Qué hace
@@ -44,6 +46,7 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Los archivos no salen de tu dispositivo**. El parseo corre 100 % client-side.
 - **Sin backend con datos de usuario**: el servidor (Express) sirve el HTML estático y un endpoint trivial `/api/health`. La app funciona igual con Vite static + cualquier hosting de ficheros.
 - **Persistencia local** en IndexedDB. Puedes exportar la sesión como JSON plano, **backup cifrado con passphrase** (para guardar en Drive/USB sin exponer el contenido), o borrarla con un click.
+- **Funciona sin conexión** tras la primera visita (PWA). El service worker es propio, sin dependencias y legible: solo guarda y sirve los ficheros de la propia web (`src/lib/pwa/sw.js`).
 
 ---
 
@@ -52,7 +55,8 @@ Sube tu `DividendReport.csv` o `Informe de Actividad.csv` directamente: el parse
 - **Frontend**: Vite 7 + Vue 3 + TypeScript + Tailwind CSS 4 + Pinia + vue-router + lucide-vue-next.
 - **Backend mínimo**: Express (Node) en el mismo proceso que Vite vía `server.ts` (corre con `tsx`). En producción aplica `helmet` con CSP estricta (`default-src 'self'`, sin `unsafe-eval`). Sin lock-in a ningún PaaS; deployable en un VPS genérico con `node server.ts`, en un hosting estático (Cloudflare Pages, Netlify, etc.) servido directamente desde `dist/`, o como zip portable.
 - **Despliegue estático**: `public/_headers` y `public/_redirects` replican la CSP de `helmet` y el SPA fallback de `vue-router` para hostings tipo Cloudflare Pages, donde no hay Express. La política de seguridad es la misma en ambos canales.
-- **Tests**: Vitest (277 tests: lógica pura y store).
+- **Tests**: Vitest (296 tests: lógica pura, store y service worker).
+- **PWA**: service worker propio (`src/lib/pwa/`) con la lista de todos los ficheros del build, también los que se cargan bajo demanda. Avisa de las versiones nuevas en vez de cambiarlas en silencio. Sin `vite-plugin-pwa` ni Workbox.
 - **Cifrado**: Web Crypto API nativa (sin dependencias externas) para el backup portable.
 - **FX**: Tipos de cambio del BCE incluidos como JSON y cargados bajo demanda (no pesan en el arranque). `npm run fx:update` descarga la última versión; un workflow de GitHub Actions lo hace cada lunes. Para divisas o fechas sin tipo del BCE, el usuario puede introducir el tipo a mano; los importes convertidos así quedan marcados.
 
@@ -95,9 +99,10 @@ taxES/
 │       ├── storage/        # IndexedDB wrapper + sesiones
 │       ├── crypto/         # Envelope AES-GCM + PBKDF2 (backup portable cifrado)
 │       ├── export/         # Generadores CSV (resumen por país · dividendos · plusvalías)
+│       ├── pwa/            # Modo sin conexión: service worker, su registro y el plugin de Vite que lo genera
 │       └── __fixtures__.ts # Fixtures sintéticos para tests (cuenta ficticia)
 ├── api/                    # Express router mínimo (/api/health)
-├── public/                 # Estáticos copiados a dist/ (incluye _headers / _redirects para CF Pages)
+├── public/                 # Estáticos copiados a dist/ (_headers / _redirects para CF Pages, manifest e iconos de la PWA)
 ├── scripts/                # tsx scripts: parse, render, update-bce-rates
 ├── samples/                # Fixtures locales reales (gitignored por defecto, ver abajo)
 ├── server.ts               # Vite middleware + Express, único proceso

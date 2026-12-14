@@ -40,9 +40,8 @@ Gaps reales del parser que afectan la fidelidad del resumen.
 ## UX / polish
 
 - [ ] **Dark mode** (Tailwind 4 lo soporta; tocar variantes `dark:` componente a componente)
-- [ ] **PWA / offline-first**: service worker que cachea assets tras la primera visita; instalable desde Chrome/Edge
 - [ ] **i18n EN/ES** (expande audiencia)
-- [ ] **Tauri bundles**: binarios nativos (.dmg / .exe / .AppImage) si aparece demanda real
+- [ ] **Tauri bundles**: binarios nativos (.dmg / .exe / .AppImage) si aparece demanda real. La PWA ya permite instalarla y usarla sin conexión; una app nativa exigiría firmarla y notarizarla
 - [ ] Tema y diseño refinados antes de un lanzamiento amplio
 
 ## Lanzamiento público

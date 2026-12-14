@@ -1,6 +1,25 @@
 <script setup lang="ts">
-import { Coffee, Github, Lock, ShieldAlert } from 'lucide-vue-next'
+import { Coffee, Github, Lock, MonitorDown, ShieldAlert, WifiOff } from 'lucide-vue-next'
 import NormativaStatus from '@components/NormativaStatus.vue'
+import { pwa, type OfflineStatus } from '@lib/pwa/register'
+
+const OFFLINE_TEXT: Record<OfflineStatus, { ok: boolean; text: string }> = {
+  ready: { ok: true, text: '✓ En este navegador ya está guardada: funciona sin conexión.' },
+  installing: { ok: false, text: 'Guardando la app en este navegador para usarla sin conexión…' },
+  reload: {
+    ok: false,
+    text: 'Ya está guardada, pero esta página se cargó sin usarla (recarga forzada). Recarga la página con normalidad para que funcione sin conexión.',
+  },
+  error: {
+    ok: false,
+    text: 'No se pudo guardar la app para usarla sin conexión. Se reintentará en tu próxima visita; mientras tanto, funciona con conexión.',
+  },
+  unsupported: {
+    ok: false,
+    text: 'Este navegador no permite guardar la app para usarla sin conexión (o lo tiene desactivado, como en algunas ventanas privadas). Funciona igual, pero con conexión.',
+  },
+  dev: { ok: false, text: 'Modo desarrollo: el modo sin conexión solo funciona en la versión compilada.' },
+}
 
 const REPO = 'https://github.com/cubakumori/taxES'
 const version = __APP_VERSION__
@@ -94,6 +113,64 @@ const commit = __APP_COMMIT__
         <strong>cifrado con passphrase</strong> (AES-GCM-256 + PBKDF2 600k
         iteraciones) para almacenar fuera del navegador con seguridad, o
         borrarlas en cualquier momento desde el selector de sesiones.
+      </p>
+
+      <h3 class="pt-2 text-sm font-semibold flex items-center gap-2">
+        <WifiOff class="w-4 h-4 text-emerald-600" />
+        Funciona sin conexión
+      </h3>
+      <p class="text-sm text-slate-700">
+        En la primera visita, el navegador guarda la app entera (todas las
+        páginas y el lector del Informe de Actividad). A partir de ahí funciona
+        igual sin internet: no necesita ningún servidor para leer tus extractos
+        ni para calcular. <strong>Puedes comprobarlo</strong>: abre la app,
+        desconecta el wifi o el cable y sigue usándola: sube tus extractos,
+        mira el resumen, cambia de página, exporta. Solo los enlaces a otras
+        webs (AEAT, BOE, GitHub) necesitan conexión. Con conexión, la web
+        tampoco deja al navegador enviar nada a otro sitio (su política de
+        seguridad, la CSP, solo permite conectar con la propia web).
+      </p>
+      <p
+        class="text-sm rounded-lg px-3 py-2"
+        :class="OFFLINE_TEXT[pwa.offline].ok ? 'bg-emerald-50 text-emerald-900' : 'bg-slate-100 text-slate-700'"
+        data-testid="offline-status"
+      >
+        {{ OFFLINE_TEXT[pwa.offline].text }}
+      </p>
+      <p class="text-sm text-slate-700">
+        Cuando se publica una versión nueva, la app no cambia a mitad de lo que
+        estés haciendo: aparece un aviso para recargar, y si no lo usas, la
+        versión nueva se carga la próxima vez que abras taxES.
+      </p>
+
+      <h3 class="pt-2 text-sm font-semibold flex items-center gap-2">
+        <MonitorDown class="w-4 h-4 text-emerald-600" />
+        Instalarla como aplicación
+      </h3>
+      <p class="text-sm text-slate-700">
+        Puedes tenerla en el Dock, el menú de inicio o la pantalla de inicio,
+        en su propia ventana. Es la misma web, sin descargar nada más:
+      </p>
+      <ul class="text-sm text-slate-700 list-disc pl-5 space-y-1">
+        <li>
+          <strong>Chrome o Edge</strong> (Mac, Windows, Linux): el icono de
+          instalar al final de la barra de direcciones, o en el menú del
+          navegador, la opción de instalar la página como aplicación.
+        </li>
+        <li>
+          <strong>Safari en Mac</strong> (macOS Sonoma o posterior): menú
+          Archivo → «Añadir al Dock».
+        </li>
+        <li>
+          <strong>iPhone o iPad</strong>: botón Compartir → «Añadir a pantalla
+          de inicio».
+        </li>
+      </ul>
+      <p class="text-xs text-slate-500">
+        En Chrome y Edge, la aplicación instalada comparte las sesiones
+        guardadas con el navegador. En Safari tiene su propio almacenamiento:
+        para pasar tus sesiones de una a otra, expórtalas (JSON o backup
+        cifrado) e impórtalas en la otra.
       </p>
     </section>
 

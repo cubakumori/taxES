@@ -179,6 +179,14 @@ interface Plan {
   unchanged: number
 }
 
+/**
+ * El service worker (modo sin conexión) guarda en el navegador la lista de
+ * ficheros que trae: subido antes que ellos, guardaría los de la versión
+ * anterior y los usuarios se quedarían en ella hasta la siguiente.
+ */
+const SW_LAST =
+  'Sube `sw.js` el último. Es el que avisa a los navegadores de que hay versión nueva y la guarda para usarla sin conexión: si llegara antes que el resto, guardaría ficheros de la versión anterior.'
+
 function readme(p: Plan): string {
   const date = new Date().toISOString().slice(0, 10)
   const title = p.since
@@ -225,20 +233,22 @@ function readme(p: Plan): string {
   if (p.since) {
     lines.push(
       '1. Sube el contenido de `web/assets/` a la carpeta `assets/` de la web.',
-      '2. Sube el resto de `web/` (`index.html` y demás) a la raíz de la web. En este orden, nadie carga un `index.html` que pida ficheros aún no subidos.',
-      '3. Borra de la web los ficheros de la sección «Web» de `ELIMINAR.txt`. Mejor tras unos minutos: alguien con la página abierta aún podría pedirlos.',
-      `4. Abre la web y recarga sin caché. \`/version.json\` debe decir ${p.version}.`,
+      '2. Sube el resto de `web/` (`index.html` y demás) a la raíz de la web, menos `sw.js`. En este orden, nadie carga un `index.html` que pida ficheros aún no subidos.',
+      `3. ${SW_LAST}`,
+      '4. Borra de la web los ficheros de la sección «Web» de `ELIMINAR.txt`. Mejor tras unos minutos: alguien con la página abierta aún podría pedirlos.',
+      `5. Abre la web y recarga sin caché. \`/version.json\` debe decir ${p.version}.`,
     )
   } else {
     lines.push(
-      '1. Sube el contenido de `web/` a la raíz de la web: primero `assets/`, después el resto.',
-      '2. Si había una versión anterior, borra los ficheros de `assets/` que no estén en este paquete (o vacía la carpeta antes de subir).',
-      `3. Abre la web y recarga sin caché. \`/version.json\` debe decir ${p.version}.`,
+      '1. Sube el contenido de `web/` a la raíz de la web: primero `assets/`, después el resto menos `sw.js`.',
+      `2. ${SW_LAST}`,
+      '3. Si había una versión anterior, borra los ficheros de `assets/` que no estén en este paquete (o vacía la carpeta antes de subir).',
+      `4. Abre la web y recarga sin caché. \`/version.json\` debe decir ${p.version}.`,
     )
   }
   lines.push(
     '',
-    '`_headers` y `_redirects` solo los entienden Cloudflare Pages y Netlify. En Apache o nginx hay que configurar las mismas cabeceras de seguridad (CSP…) y enviar a `index.html` cualquier ruta que no sea un fichero: ver «Despliegue» en `CONTRIBUTING.md`.',
+    '`_headers` y `_redirects` solo los entienden Cloudflare Pages y Netlify. En Apache o nginx hay que configurar las mismas cabeceras de seguridad (CSP…), `Cache-Control: no-cache` para `sw.js` y `manifest.webmanifest`, y enviar a `index.html` cualquier ruta que no sea un fichero: ver «Despliegue» en `CONTRIBUTING.md`.',
     '',
     '## Instalación con Express (`npm start`)',
     '',

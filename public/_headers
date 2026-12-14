@@ -22,3 +22,13 @@
 # el nombre, así que son seguros de cachear inmutables durante un año.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Modo sin conexión (PWA). El service worker y el manifest se revalidan en
+# cada visita: en una caché larga, los navegadores tardarían en enterarse de
+# que hay una versión nueva. El service worker queda cubierto por la CSP de
+# arriba (`script-src 'self'`, no hay `worker-src`) y el manifest por
+# `default-src 'self'` (no hay `manifest-src`): no hace falta tocarla.
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

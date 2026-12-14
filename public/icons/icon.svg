@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icono de taxES: un euro blanco sobre el gris pizarra de la app (slate-900). -->
+  <rect width="512" height="512" rx="112" fill="#0f172a"/>
+  <g fill="none" stroke="#ffffff" stroke-width="44">
+    <path d="M369 168.3 A118 118 0 1 0 369 343.7" stroke-linecap="round"/>
+    <path d="M122 222 H312 M122 290 H312" stroke-width="36"/>
+  </g>
+</svg>

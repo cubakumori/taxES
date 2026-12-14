@@ -8,6 +8,26 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [Unreleased]
 
+### Feature — Funciona sin conexión y se instala como aplicación (PWA)
+
+Para quien no se fíe: tras la primera visita, la app funciona igual sin internet. Se puede comprobar cargando la página y desconectando. También se puede instalar desde Chrome, Edge o Safari («Añadir al Dock») y abrir en su propia ventana.
+
+- Service worker propio (`src/lib/pwa/sw.js`, legible, se publica tal cual como `/sw.js`). En la instalación guarda **todo** el build, también lo que se carga bajo demanda con `import()`: cada página y el lector del Informe de Actividad (~0,7 MB con el histórico del BCE). Sin eso, al desconectar fallaría subir el Informe de Actividad. Sirve de la caché los ficheros y, para las rutas de la app (`/conceptos`, `/renta-web`…), el `index.html` guardado. Lo demás (`/api/health`, `/version.json`, otras webs) va a la red como siempre. No pide nada a otros sitios ni toca los datos: los extractos y las sesiones siguen en IndexedDB
+- Al compilar, un plugin de Vite (`src/lib/pwa/vite-plugin.ts`) rellena la plantilla con la lista de ficheros de `dist/` y la huella SHA-256 de cada uno (`precache.ts`). La versión del service worker es la huella de esa lista: cambia si cambia cualquier fichero. Al actualizar, los `/assets/` que no cambiaron se copian de la caché anterior en vez de descargarse
+- **Versiones nuevas**: la app no cambia en silencio a mitad de una sesión. La versión nueva se instala y espera, y aparece un aviso discreto, «Hay una versión nueva de taxES», con el botón «Recargar». Si se cierra el aviso, la versión nueva se usa la próxima vez que se abra taxES. Con la app abierta se comprueba cada hora. Si otra pestaña aplica la versión nueva, o falta un fichero de la versión publicada (`vite:preloadError`), también avisa
+- «Acerca de» → «Privacidad»: explica que funciona sin conexión y cómo comprobarlo, muestra si en ese navegador ya está guardada, y cómo instalarla en Chrome o Edge, Safari en Mac (Archivo → «Añadir al Dock») e iPhone o iPad. Avisa de que en Safari la app instalada tiene su propio almacenamiento: las sesiones se pasan exportando e importando
+- Manifest (`public/manifest.webmanifest`) e iconos sencillos (`public/icons/`: un euro blanco sobre el gris pizarra de la app, en SVG y PNG de 192 y 512, «maskable» y `apple-touch-icon`). `index.html` enlaza manifest, favicon e icono de iOS
+- Cabeceras: `sw.js` y `manifest.webmanifest` se sirven con `Cache-Control: no-cache`, en `public/_headers` y en `server.ts` a la vez. La CSP no cambia: `script-src 'self'` cubre el service worker (no hay `worker-src`) y `default-src 'self'` el manifest (no hay `manifest-src`). La página servida desde la caché conserva la CSP, porque se guardan sus cabeceras
+- Desarrollo: `npm start` y `npm run dev` usan el mismo puerto. En desarrollo, `/sw.js` es un service worker de retirada (`src/lib/pwa/sw-retirada.js`): borra la caché, se da de baja y recarga, para que el service worker de producción no siga sirviendo la versión compilada. Publicado como `/sw.js`, también retiraría el modo sin conexión de la web
+- Paquete para servidor propio (`npm run deploy:package`): el `LEEME.md` pide subir `sw.js` el último (si llegara antes, guardaría ficheros de la versión anterior) y configurar `no-cache` para `sw.js` y el manifest en Apache o nginx
+- 19 tests nuevos: la lista de ficheros y la plantilla, y el service worker ejecutado en un entorno simulado (instalación, reutilización de la caché anterior, activación, peticiones, aviso de versión y retirada): 296 en total
+- Comprobado en el navegador con `npm run build` y `npm start`. Con el servidor parado se cargan todas las páginas desde la caché y se suben los fixtures del DividendReport y del Informe de Actividad, cuyo lector llega desde la caché. El aviso aparece tanto al navegar como en la comprobación periódica, sin recargar, y «Recargar» pasa a la versión nueva y borra la anterior. Sin errores de CSP en la consola, y la CSP sigue bloqueando un script en línea en la página servida desde la caché. Chrome no da errores de instalación (`Page.getInstallabilityErrors`). Con `npm run dev` en el mismo puerto, el service worker de producción se retira solo
+
+### Decisiones — Service worker propio, sin `vite-plugin-pwa`
+
+- `vite-plugin-pwa` con Workbox pasaba el árbol de dependencias de 258 a 552 paquetes (Babel, plugins de Rollup…) para lo que aquí es una lista de ficheros, y publica un service worker minificado. El propio son unas 100 líneas que cualquiera puede leer en `/sw.js`, coherente con el objetivo de confianza. Sin dependencias nuevas
+- PWA antes que app nativa (Tauri): cubre instalar y usar sin conexión sin los costes de firmar y notarizar. Tauri sigue en ROADMAP por si aparece demanda real
+
 ### UX — «Acerca de»
 
 - Muestra la versión y el commit con que se ha compilado, enlazado a GitHub, más un enlace a las novedades (este CHANGELOG). Así se puede comprobar qué código exacto sirve la web. Vite los inyecta al compilar (`__APP_VERSION__` desde `package.json`, `__APP_COMMIT__` desde Cloudflare Pages, GitHub Actions o `git`); solo los usa esa página, así que un commit nuevo no cambia el resto de ficheros

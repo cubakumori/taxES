@@ -28,7 +28,7 @@ npm run dev         # Servidor de desarrollo con HMR
 npm run build       # Build de producción → dist/
 npm start           # Sirve dist/ + /api/health en modo producción
 npm run typecheck   # vue-tsc --noEmit (tipos estrictos)
-npm test            # Suite Vitest (277 tests actualmente)
+npm test            # Suite Vitest (296 tests actualmente)
 npm run test:watch  # Tests en watch mode
 npm run fx:update   # Refresca src/lib/fx/bce-rates.json desde el BCE
 npm run deploy:package 1.3.0   # Paquete para actualizar un servidor propio
@@ -76,6 +76,7 @@ Capas:
 | Export | `src/lib/export/` | Generadores CSV (resumen por país · dividendos · plusvalías · gastos de custodia · intereses) |
 | UI | `src/components/`, `src/pages/` | Vue 3 Composition API + Pinia + Tailwind 4 |
 | Composables | `src/composables/` | Hooks reactivos reutilizables (p. ej. `useAnnualChecklist` persiste el checklist anual por `(taxYear, accountId)` vía IDB) |
+| PWA | `src/lib/pwa/` | Modo sin conexión: `sw.js` (plantilla del service worker, se publica legible), `precache.ts` (lista de ficheros y huellas, puro), `vite-plugin.ts` (genera `dist/sw.js` al compilar; en dev sirve `sw-retirada.js`), `register.ts` (registro y estado: sin conexión lista, versión nueva). Manifest e iconos en `public/` |
 
 ---
 
@@ -165,6 +166,24 @@ El envelope está en `src/lib/crypto/envelope.ts`. Si cambias el formato:
 - No bajes `MIN_PASSPHRASE_LENGTH` (12) ni `PBKDF2_MIN_ITERATIONS_ON_IMPORT` (100 000): son límites de seguridad mínima, no recomendaciones.
 - Nunca loguees la passphrase ni el plaintext (evitar `console.log`).
 
+### Tocar el modo sin conexión (PWA)
+
+Todo está en `src/lib/pwa/`. El service worker solo actúa en producción: pruébalo con `npm run build` y `npm start`, no con `npm run dev`.
+
+- **La lista de ficheros es el build entero**, también los chunks que se cargan con `import()` (cada página, el lector del Informe de Actividad). Si excluyes algo en `precache.ts`, sin conexión fallará lo que lo use.
+- **Una versión nueva nunca se activa sola**: espera a que el usuario pulse «Recargar» en el aviso (`UpdateBanner.vue`), que manda `SKIP_WAITING`. No añadas `skipWaiting()` en la instalación: cambiaría la app a mitad de una sesión.
+- **`sw.js` se publica tal cual** (solo se rellenan `VERSION` y `PRECACHE`): mantenlo legible y sin dependencias, que cualquiera pueda leerlo en `/sw.js`. Lo que puedas probar fuera del navegador, pruébalo en `sw.test.ts` (lo ejecuta en un entorno simulado).
+- **Dev y producción comparten puerto** (5173). En dev, `/sw.js` es `sw-retirada.js`: si el navegador tenía el service worker de `npm start`, se da de baja y recarga. Si alguna vez hubiera que retirar el modo sin conexión de la web publicada, se publica ese fichero como `/sw.js`.
+- Para probar sin conexión, basta con parar el servidor (o desconectar): la app debe cargar, cambiar de página y leer los extractos igual. Para probar el aviso, compila otra vez con un cambio (p. ej. `CF_PAGES_COMMIT_SHA=prueba123 npm run build`, que cambia el commit de «Acerca de») y recarga la página o espera a la comprobación periódica.
+- **Iconos**: las fuentes son `public/icons/icon.svg` y `icon-maskable.svg` (fondo a sangre, el dibujo dentro del círculo del 80 %). Los PNG se generan con Chrome sin interfaz, por ejemplo para el de 512:
+
+  ```bash
+  printf '<html><body style="margin:0"><img src="file://%s/public/icons/icon.svg" width="512" height="512">' "$PWD" > /tmp/icono.html
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars --force-device-scale-factor=1 --default-background-color=00000000 --window-size=512,512 --screenshot="$PWD/public/icons/icon-512.png" file:///tmp/icono.html
+  ```
+
+  Igual para `icon-192.png` (192), `icon-maskable-512.png` (512, desde `icon-maskable.svg`) y `apple-touch-icon.png` (180, desde `icon-maskable.svg`: iOS no admite transparencias).
+
 ---
 
 ## CI
@@ -193,7 +212,7 @@ NODE_ENV=production npm start    # sirve dist/ + /api/health en 127.0.0.1:5173
 
 Por defecto escucha solo en loopback, pensado para ir detrás de un proxy inverso en la misma máquina. Si el proxy está en otra máquina o el proceso corre en un contenedor, arranca con `HOST=0.0.0.0` (ver `.env.example`).
 
-`server.ts` aplica `helmet` con CSP estricta. Apto para VPS propios o cualquier hosting Node.
+`server.ts` aplica `helmet` con CSP estricta. Apto para VPS propios o cualquier hosting Node. Sirve `sw.js` y `manifest.webmanifest` con `Cache-Control: no-cache` (`REVALIDATE_ALWAYS`).
 
 ### B) Hosting estático (Cloudflare Pages, Netlify, S3+CloudFront…)
 
@@ -202,6 +221,9 @@ Build command `npm run build`, publish directory `dist`. Los ficheros `public/_h
 - La **misma CSP** que helmet (replicada como cabeceras estáticas).
 - `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` restrictiva, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
 - SPA fallback `/* /index.html 200` para que `vue-router` (modo history) no devuelva 404 al recargar rutas.
+- `Cache-Control: no-cache` para `sw.js` y `manifest.webmanifest`: en una caché larga, los navegadores tardarían en ver que hay una versión nueva.
+
+En un hosting estático sin `_headers` (Apache, nginx, S3…) hay que configurar a mano las mismas cabeceras, también el `no-cache` del service worker y del manifest, y enviar a `index.html` cualquier ruta que no sea un fichero.
 
 Cloudflare Pages: variable de entorno `NODE_VERSION=20`, framework preset `None`, build command `npm run build`, output `dist`. Sin más config.
 
@@ -220,7 +242,7 @@ npm run deploy:package 1.3.0   # solo lo que cambió desde la v1.3.0
 - `servidor/`: `server.ts`, `api/`, `package.json`, `package-lock.json`, `tsconfig.json` y `.env.example`. Con una versión, solo los que cambiaron.
 - `ELIMINAR.txt` (con una versión): ficheros que sobran en el servidor.
 - `manifest.json`: huella SHA-256 de cada fichero de la web.
-- `LEEME.md`: los pasos para cada canal, en el orden que evita servir un `index.html` que pida ficheros aún no subidos. Dice también si hay que ejecutar `npm ci`.
+- `LEEME.md`: los pasos para cada canal, en el orden que evita servir un `index.html` que pida ficheros aún no subidos, con `sw.js` el último (si llegara antes, el service worker guardaría para usar sin conexión ficheros de la versión anterior). Dice también si hay que ejecutar `npm ci`.
 
 La versión va como argumento suelto: npm se queda las opciones con guiones que no van detrás de `--`, así que `npm run deploy:package --since 1.3.0` no le llegaría entera al script (la forma `npm run deploy:package -- --since 1.3.0` también vale). Con ella, el script compila también la versión indicada (su etiqueta `vX.Y.Z`) en una carpeta temporal y compara fichero a fichero; si las dependencias no cambiaron, reutiliza `node_modules`. Se niega a empaquetar con cambios sin commit (`--allow-dirty` para forzarlo). La versión del paquete sale de `git describe`: `1.4.0` si HEAD está etiquetado, `1.3.0-2-gdcce591` si no.
 
@@ -228,7 +250,7 @@ Un cambio en código compartido cambia la huella de casi todos los ficheros Java
 
 ### Regla importante
 
-**`server.ts` (helmet) y `public/_headers` deben mantenerse sincronizados.** Cualquier cambio en una directiva (CSP, XFO, Referrer-Policy…) tiene que reflejarse en el otro fichero, o el comportamiento divergirá entre los dos canales y un usuario que mueva sesiones entre uno y otro lo notaría como bugs sutiles. Hay un comentario al inicio de cada fichero recordando esta regla.
+**`server.ts` (helmet) y `public/_headers` deben mantenerse sincronizados.** Cualquier cambio en una directiva (CSP, XFO, Referrer-Policy, el `Cache-Control` del service worker y el manifest…) tiene que reflejarse en el otro fichero, o el comportamiento divergirá entre los dos canales y un usuario que mueva sesiones entre uno y otro lo notaría como bugs sutiles. Hay un comentario al inicio de cada fichero recordando esta regla.
 
 ---
 
