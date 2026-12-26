@@ -30,6 +30,14 @@ function buildCommit(): string {
   }
 }
 
+/**
+ * Escapa los caracteres con significado en un patrón glob, para usar una ruta
+ * literal en `server.fs.deny` (la carpeta del proyecto puede llevar corchetes).
+ */
+function escapeGlob(path: string): string {
+  return path.replace(/[\\[\]{}()*?!+@]/g, '\\$&')
+}
+
 export default defineConfig({
   // serviceWorker(): genera dist/sw.js (modo sin conexión), ver src/lib/pwa/.
   plugins: [vue(), tailwindcss(), serviceWorker()],
@@ -57,7 +65,17 @@ export default defineConfig({
       // la carpeta para que tampoco salga si alguien arranca con HOST=0.0.0.0.
       // (La lista sustituye a la de Vite, por eso repetimos sus valores por
       // defecto.)
-      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/samples/**'],
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem}',
+        '**/.git/**',
+        '**/samples/**',
+        '**/my.docs/**',
+        // Solo la carpeta `ibkr/` de la raíz: `src/lib/parser/ibkr/` es código
+        // de la app y tiene que servirse.
+        `${escapeGlob(resolve(__dirname, 'ibkr'))}/**`,
+      ],
     },
   },
   resolve: {

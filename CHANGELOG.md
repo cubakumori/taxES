@@ -34,6 +34,12 @@ Para quien no se fíe: tras la primera visita, la app funciona igual sin interne
 - «¿Te ha sido útil?»: enlace discreto para colaborar con PayPal, junto al botón de Ko-fi
 - El botón de Ko-fi cambiaba de color al pasar el ratón con `onmouseover` en línea, que la CSP de producción bloquea (`script-src 'self'`). Ahora lo hace con clases de Tailwind
 
+### Infra — Endurecimiento
+
+- Modo dev: `server.fs.deny` de `vite.config.ts` niega también `my.docs/` (documentos de apoyo, con extractos reales) y la carpeta `ibkr/` de la raíz, igual que ya hacía con `samples/`. Solo importa si alguien arranca dev con `HOST=0.0.0.0`; por defecto se escucha en loopback. `src/lib/parser/ibkr/` se sigue sirviendo: la regla va anclada a la raíz del proyecto
+- CI y refresco de tipos BCE: Node 20 → 22. Node 20 dejó de recibir parches de seguridad en abril de 2026. En Cloudflare Pages hay que cambiar `NODE_VERSION` a 22 a mano, en su panel
+- Las acciones de GitHub (`actions/checkout`, `actions/setup-node`) van fijadas por SHA de commit, no por etiqueta: una etiqueta se puede mover a otro código. Importa sobre todo en `fx-update.yml`, que tiene permiso de escritura y cuyo push despliega. Para actualizarlas, cambiar el SHA y el comentario con la versión
+
 ## [1.4.0] — 2026-12-14
 
 Cuentas con varios titulares: si cada titular presenta su declaración, todo el resumen sale con su parte. Además, la app rechaza el Informe de Actividad en inglés en vez de perder datos en silencio, explica mejor qué documentos de IBKR hacen falta y trae un paquete para instalar o actualizar taxES en un servidor propio.
